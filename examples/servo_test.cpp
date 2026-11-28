@@ -1,48 +1,37 @@
-// Servo bench test: smoothly sweeps each servo min <-> max within its config.h limits, one at a time.
+// Servo bench test: sweeps J2 (servo 0, shoulder) non-stop between its config.h limits.
 #include <Arduino.h>
 #include <ESP32Servo.h>
 #include "config.h"
 
-static Servo servos[NUM_SERVOS];
+static const ServoConfig &kJ2 = kServoCfg[0];
+static Servo servo;
 
-void setup()
-{
+void setup() {
   Serial.begin(115200);
-  Serial.setTxTimeoutMs(0);  // never block on USB serial if nobody is reading
+  // Give up on USB output after 20 ms. Not 0: in this Arduino core 0 can wait forever.
+  Serial.setTxTimeoutMs(20);
   delay(500);
   ESP32PWM::allocateTimer(0);
-  ESP32PWM::allocateTimer(1);
-  for (int i = 0; i < NUM_SERVOS; i++) {
-    servos[i].setPeriodHertz(50);
-    int ch = servos[i].attach(kServoCfg[i].pin, 500, 2500);
-    Serial.printf("servo %d GPIO%d attach -> channel %d (%s)\r\n", i, kServoCfg[i].pin, ch,
-                  servos[i].attached() ? "ok" : "FAILED");
-  }
+  servo.setPeriodHertz(50);
+  servo.attach(kJ2.pin, kJ2.minUs, kJ2.maxUs);
 }
 
-static void writeDeg(int i, float deg)
-{
-  float d = constrain(deg, kServoCfg[i].minDeg, kServoCfg[i].maxDeg);
-  servos[i].writeMicroseconds(kServoCfg[i].minUs + (int)((kServoCfg[i].maxUs - kServoCfg[i].minUs) * d / 180.0f));
+static void writeDeg(float deg) {
+  servo.writeMicroseconds(kJ2.minUs + (int)((kJ2.maxUs - kJ2.minUs) * deg / 180.0f));
 }
 
-static void sweep(int i, float from, float to)
-{
+static void sweep(float from, float to) {
+  Serial.printf("J2 GPIO%d: %.1f -> %.1f\r\n", kJ2.pin, from, to);
   float step = (to > from) ? 1.0f : -1.0f;
-  for (float d = from; (to > from) ? d <= to : d >= to; d += step) {
-    writeDeg(i, d);
-    delay(60);
+  for (float d = from; (to > from) ? d < to : d > to; d += step) {
+    writeDeg(d);
+    delay(20);
   }
+  writeDeg(to);
+  delay(300);
 }
 
-void loop()
-{
-  for (int i = 0; i < NUM_SERVOS; i++) {
-    float lo = kServoCfg[i].minDeg, hi = kServoCfg[i].maxDeg;
-    Serial.printf("servo %d sweep %.1f <-> %.1f\r\n", i, lo, hi);
-    writeDeg(i, lo); delay(800);          // go to start
-    for (int n = 0; n < 2; n++) { sweep(i, lo, hi); sweep(i, hi, lo); }
-    sweep(i, lo, kServoHomeDeg[i]);
-  }
-  Serial.println("--- cycle done ---");
+void loop() {
+  sweep(kJ2.minDeg, kJ2.maxDeg);
+  sweep(kJ2.maxDeg, kJ2.minDeg);
 }

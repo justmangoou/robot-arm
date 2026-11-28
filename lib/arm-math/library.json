@@ -1,0 +1,5 @@
+{
+  "name": "arm-math",
+  "version": "1.0.0",
+  "description": "Robot arm calculations: angles, encoder counts, stepper steps and servo pulses"
+}
