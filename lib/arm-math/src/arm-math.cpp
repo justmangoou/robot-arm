@@ -7,17 +7,6 @@ float wrapDeg(float deg) {
   return remainderf(deg, 360.0f);  // subtracts the nearest whole number of turns
 }
 
-// Wraps in whole counts, then converts once: the ESP32-C3 has no floating point hardware.
-float degBetweenCounts(uint16_t fromCount, uint16_t toCount) {
-  int diff = (int)toCount - (int)fromCount;
-  if (diff > kEncoderCountsPerRev / 2) {
-    diff -= kEncoderCountsPerRev;
-  } else if (diff < -kEncoderCountsPerRev / 2) {
-    diff += kEncoderCountsPerRev;
-  }
-  return diff * (360.0f / kEncoderCountsPerRev);
-}
-
 float stepTowards(float current, float target, float maxStep) {
   float remaining = target - current;
   if (fabsf(remaining) <= maxStep) {

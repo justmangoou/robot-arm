@@ -1,12 +1,13 @@
-// Base rotation: stepper motion, closed on the AS5600 once calibrated.
+// Base rotation: NEMA17 stepper, open loop (no encoder).
 //
-// Not calibrated: open loop, 0 = position at power-up.
-// Calibrated:     absolute angle from the saved zero, the target is checked and corrected after
-//                 each move, and the motor stops with a fault if it does not follow.
+// The angle comes from the step count. It is saved in flash once the base has stood still for
+// a moment, so after a reset or power-off the base starts from where it stopped. If it was
+// turned by hand meanwhile, turn it back to the zero mark and type Z.
 #pragma once
 #include <Arduino.h>
 #include <AccelStepper.h>
-#include "base_encoder.h"
+#include <Preferences.h>
+#include "config.h"
 
 class BaseAxis {
  public:
@@ -19,54 +20,40 @@ class BaseAxis {
   void stop();  // decelerate and stay there
 
   // Setup commands
-  void calibrate();  // learn the encoder direction and check the step scaling
-  void setZero();    // current position becomes 0
-  void forgetCalibration();
-  void clearFault();
+  void setZero();  // current position becomes 0 (saved)
+  // Step scale (saved): x1 = the steps per degree in config.h. Set by hand from
+  // "commanded this many degrees, the base turned that many" (BFIX).
+  void setScale(float scale);
+  void fixScale(float commandedDeg, float realDeg);
+  void printScale();
+  void setSpeed(float degPerSec);  // saved
+  void printSpeed();
+  // Suction on: speed and acceleration x kCarryBaseSpeed (also for a move already running).
+  void setCarry(bool on);
 
-  // Reports
   void printStatus();
-  void printEncoder();
 
  private:
-  enum class State {
-    Idle,
-    Moving,       // travelling to target_
-    Settling,     // arrived, waiting before measuring
-    CalMoving,    // CAL test move
-    CalSettling,  // CAL waiting before measuring
-    Fault
-  };
-
-  bool isBusy() const {
-    return state_ != State::Idle && state_ != State::Fault;
-  }
-  bool isCalibrating() const {
-    return state_ == State::CalMoving || state_ == State::CalSettling;
+  bool isBusy() {
+    return stepper_.distanceToGo() != 0;
   }
   bool refuseIfBusy();  // true (and says so) while the base is moving
 
   float commandedDeg();  // where the step count says the base is
   void setCommandedDeg(float deg);
+  void savePosition();
 
-  void enter(State next);  // change state and restart the state timer
-  void startMove(float deg);
-  void updateMoving();
-  void checkFollowing();
-  void finishMove();
-  void finishCalibration();
-
-  bool readEncoder(float &deg);  // faults after repeated failures
-  void fault(const char *reason);
+  float stepsPerDeg() const;
+  long toSteps(float deg) const;
+  void applyScale(float scale);  // keeps the current angle and the speed in deg/s
+  void applySpeed();             // speed_ (x kCarryBaseSpeed when carrying) to the stepper
 
   AccelStepper stepper_;
-  BaseEncoder encoder_;
-
-  State state_ = State::Idle;
-  uint32_t timerMs_ = 0;
-  float target_ = 0;
-  bool stopping_ = false;  // X pressed: do not correct towards the target
-  int corrections_ = 0;
-  int readFailures_ = 0;
-  uint16_t calStartRaw_ = 0;
+  Preferences prefs_;
+  float scale_ = 1.0f;
+  float speed_ = kBaseDefaultSpeed;  // deg/s
+  bool carry_ = false;               // suction on: slower
+  bool moving_ = false;              // a move is running (to report its end once)
+  bool unsaved_ = false;             // stopped, position not yet written to flash
+  uint32_t stoppedMs_ = 0;
 };

@@ -1,22 +1,20 @@
 # robot-arm
 
-ESP32-C3 SuperMini firmware for a 5-axis robot arm: a stepper-driven base with an AS5600 magnetic encoder, four hobby servos (shoulder, elbow, wrist, gripper) one pump and one 3/2 solenoid valve. Built with PlatformIO and the Arduino framework.
+ESP32-C3 SuperMini firmware for a 5-axis robot arm: an open-loop stepper base, three hobby servos (shoulder, elbow, wrist), a 360° servo that turns the gripper, one pump and one 3/2 solenoid valve. Built with PlatformIO and the Arduino framework. The PC app is in [`tools/`](tools/) (`tools/arm_app.py`).
 
 ## Pinout
 
 | Signal | GPIO |
 |---|---|
-| Servo 0 – shoulder (20kg) | 10 |
-| Servo 1 – elbow (MG996R) | 0 |
-| Servo 2 – wrist (MG90S) | 1 |
-| Servo 3 – gripper (MG90S) | 3 |
+| Servo 0 – shoulder (20kg) | 0 |
+| Servo 1 – elbow (MG996R) | 1 |
+| Servo 2 – wrist (MG90S) | 3 |
+| Servo 3 – gripper turn (MG90S 360°) | 10 |
 | Pump + 3/2 valve (one HW-517 PWM input) | 5 |
-| AS5600 SDA | 6 |
-| AS5600 SCL | 7 |
 | Stepper STEP | 20 |
 | Stepper DIR | 21 |
 
-The TMC2208 EN pin is soldered to GND (driver always on). GPIO2, 8 and 9 are left unused on purpose (strapping pins; 8 is the LED, 9 the BOOT button). Serial runs over the USB-C port (USB CDC). All pins, limits and tuning values live in [`include/config.h`](include/config.h). Wiring diagram: [`schematics/wiring.png`](schematics/wiring.png).
+The TMC2208 EN pin is soldered to GND (driver always on). GPIO2, 8 and 9 are left unused on purpose (strapping pins; 8 is the LED, 9 the BOOT button); GPIO4 gave no output on this board; GPIO6 and 7 are free. Serial runs over the USB-C port (USB CDC). All pins, limits and tuning values live in [`include/config.h`](include/config.h), which also lists what can be changed from the console without re-uploading. Wiring diagram: [`schematics/wiring.png`](schematics/wiring.png) (still shows the AS5600, which is no longer used).
 
 ## Power
 
@@ -28,59 +26,44 @@ Headers are in `include/`, implementations in `src/`.
 
 | Files | Job |
 |---|---|
-| `include/config.h` | pins, joint limits, speeds, closed-loop settings |
+| `include/config.h` | pins, joint limits, speeds |
 | `src/main.cpp` | startup and main loop |
 | `console.h` / `.cpp` | serial commands |
-| `base_axis.h` / `.cpp` | stepper motion, closed loop, calibration, faults |
-| `base_encoder.h` / `.cpp` | AS5600 reading, magnet check, saved calibration |
-| `servo_joints.h` / `.cpp` | four servo joints |
+| `base_axis.h` / `.cpp` | base stepper (open loop, remembers its angle) |
+| `servo_joints.h` / `.cpp` | servo joints and the 360° gripper turn |
 | `suction.h` / `.cpp` | pump and valve |
-| `lib/arm-math/` (`include/`, `src/`) | calculations: angles, encoder counts, steps, servo pulses |
-| `examples/` | bench tests |
+| `lib/arm-math/` (`include/`, `src/`) | calculations: angles, steps, servo pulses |
 
 ## Build and flash
 
 ```sh
-pio run -t upload        # robot_arm firmware (default)
+pio run -t upload        # firmware
 pio device monitor       # serial console, 115200 baud
 ```
 
-Bench tests:
+## Base
 
-```sh
-pio run -e as5600_test -t upload   # I2C scan + encoder readout
-pio run -e servo_test  -t upload   # non-stop sweep of J2 (shoulder) only
-```
+The base runs open loop: its angle comes from the step count. The angle is saved in flash once the base has stood still for a second, so after a reset or power-off it carries on from where it stopped. If it was turned by hand while off, turn it to the zero mark and type `Z`.
 
-## Base setup (once)
-
-The AS5600 must sit over a diametric magnet on the base **output** shaft.
-
-1. `E` should report `magnet=ok`.
-2. Turn the base by hand (12 V off) to the middle of its travel.
-3. With 12 V on and room to turn 15 degrees, type `CAL`. It learns the encoder direction, checks the step scaling, saves both and takes this position as 0.
-4. To choose a different 0 later, move there and type `Z`.
-
-Without calibration the base runs open loop and 0 is wherever it was at power-up. Once calibrated it moves to absolute angles, corrects the final position, and stops with a fault if the motor does not follow or the encoder drops out (`CLEAR` to resume).
+If the base turns more or less than commanded, measure it and type `BFIX <commanded> <real>` (or set `BSCALE <k>` directly).
 
 ## Serial commands
 
-Open `pio device monitor`, type a command and press Enter.
+Open `pio device monitor`, type a command and press Enter. `?` lists them all with the current limits.
 
 | Command | Action |
 |---|---|
-| `B <deg>` | base, -170 to 170 |
-| `S0 <deg>` | shoulder, 33.1 to 116.4 |
-| `S1 <deg>` | elbow, 7 to 170 |
-| `S2 <deg>` | wrist, 0 to 90 |
-| `S3 <deg>` | gripper, 0 to 180 |
+| `B <deg>` | base, -175 to 175 |
+| `S0` / `S1` / `S2 <deg>` | shoulder / elbow / wrist |
+| `R <pct>` | turn the gripper, -100..100 % speed, 0 = stop (stops by itself after 0.4 s without a new R) |
 | `U1` / `U0` | suction on / off (pick up / release) |
-| `H` | home |
+| `H` / `REACH` | home / reach pose |
 | `X` | stop motion (suction stays as it is) |
+| `OFF [n]` | servo n (or all) limp |
 | `P` | positions |
-| `E` | encoder and magnet status |
-| `CAL` / `Z` | calibrate base / set zero |
-| `CLEAR` / `FORGET` | clear a fault / erase calibration |
+| `Z` | this base position is 0 |
+| `BSPEED [v]`, `BFIX c r`, `BSCALE [k]` | base speed / step scale |
+| `LIM n a b`, `SETHOME`, `SETREACH`, `DB` | servo setup (saved) |
 | `?` | help |
 
-Servos get no signal at power-up, so nothing moves until you command it. On its first command a joint starts from its last saved position (home if none), then ramps slowly to the target. Servos are woken one at a time (`kServoWakeGapMs`). That first step is at full servo speed: if the joint was moved or sagged while off, it snaps back, so support the arm. Speeds are in `config.h`. Servo positions are commanded values, not measured.
+Servos get no signal at power-up, so nothing moves until you command it. On its first command a joint starts from its last saved position (home if none), then ramps to the target. Servos are woken one at a time (`kServoWakeGapMs`). That first step is at full servo speed: if the joint was moved or sagged while off, it snaps back, so support the arm. Servo positions are commanded values, not measured.

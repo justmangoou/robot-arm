@@ -68,26 +68,36 @@ bool Console::runWord(const char *word) {
     printHelp();
   } else if (is("H")) {
     base_.moveTo(0);
-    servos_.home();
+    servos_.goPose(ServoJoints::kHome);
+  } else if (is("SETHOME")) {
+    servos_.savePose(ServoJoints::kHome);
+  } else if (is("REACH")) {
+    servos_.goPose(ServoJoints::kReach);
+  } else if (is("SETREACH")) {
+    servos_.savePose(ServoJoints::kReach);
   } else if (is("X")) {
     base_.stop();
     servos_.stop();
     Serial.print("stop\r\n");
   } else if (is("U1") || is("U0")) {
     suction_.set(is("U1"));
+    base_.setCarry(suction_.isOn());  // carrying: slower (config.h section 5)
+    servos_.setCarry(suction_.isOn());
     Serial.printf("suction %s\r\n", suction_.isOn() ? "on" : "off");
   } else if (is("P")) {
     printStatus();
-  } else if (is("E")) {
-    base_.printEncoder();
   } else if (is("Z")) {
     base_.setZero();
-  } else if (is("CAL")) {
-    base_.calibrate();
-  } else if (is("CLEAR")) {
-    base_.clearFault();
-  } else if (is("FORGET")) {
-    base_.forgetCalibration();
+  } else if (is("BSCALE")) {
+    base_.printScale();
+  } else if (is("DB")) {
+    servos_.printDeadband();
+  } else if (is("BSPEED")) {
+    base_.printSpeed();
+  } else if (is("BX")) {
+    base_.stop();  // only the base: used when a turn button is released
+  } else if (is("OFF")) {
+    servos_.release(-1);
   } else {
     return false;
   }
@@ -97,9 +107,140 @@ bool Console::runWord(const char *word) {
 bool Console::runMove(const char *text) {
   float deg;
 
+  // R <pct>: turn J5 (360 deg servo), -100..100 % of full speed, 0 = stop
+  if (text[0] == 'R' && text[1] == ' ' && parseDeg(text + 2, deg)) {
+    servos_.spin(deg);
+    return true;
+  }
+
   // B <deg>
   if (text[0] == 'B' && parseDeg(text + 1, deg)) {
     base_.moveTo(deg);
+    return true;
+  }
+
+  // BSCALE <k>: base step scale; BFIX <commanded> <real>: correct it from a test move
+  if (strncmp(text, "BSCALE ", 7) == 0 && parseDeg(text + 7, deg)) {
+    base_.setScale(deg);
+    return true;
+  }
+  // DB <d>: all servos; DB <n> <d>: servo n only
+  if (strncmp(text, "DB ", 3) == 0) {
+    int n;
+    float d;
+    char extra;
+    if (sscanf(text + 3, "%d %f %c", &n, &d, &extra) == 2 && n >= 0 && n < NUM_SERVOS) {
+      servos_.setDeadband(n, d);
+      return true;
+    }
+    if (parseDeg(text + 3, deg)) {
+      servos_.setDeadband(-1, deg);
+      return true;
+    }
+    return false;
+  }
+  if (strncmp(text, "BSPEED ", 7) == 0 && parseDeg(text + 7, deg)) {
+    base_.setSpeed(deg);
+    return true;
+  }
+  if (strncmp(text, "BFIX ", 5) == 0) {
+    float commanded, real;
+    char extra;
+    if (sscanf(text + 5, "%f %f %c", &commanded, &real, &extra) != 2) {
+      return false;
+    }
+    base_.fixScale(commanded, real);
+    return true;
+  }
+
+  // OFF <n>: servo n goes limp
+  if (strncmp(text, "OFF ", 4) == 0) {
+    int n;
+    char extra;
+    if (sscanf(text + 4, "%d %c", &n, &extra) != 1 || n < 0 || n >= NUM_SERVOS) {
+      return false;
+    }
+    servos_.release(n);
+    return true;
+  }
+  // SETHOME <n> <deg> / SETREACH <n> <deg>: one joint of that pose
+  bool setHome = strncmp(text, "SETHOME ", 8) == 0;
+  if (setHome || strncmp(text, "SETREACH ", 9) == 0) {
+    int n;
+    float d;
+    char extra;
+    if (sscanf(text + (setHome ? 8 : 9), "%d %f %c", &n, &d, &extra) != 2 || n < 0 || n >= NUM_SERVOS) {
+      return false;
+    }
+    servos_.setPoseJoint(setHome ? ServoJoints::kHome : ServoJoints::kReach, n, d);
+    return true;
+  }
+
+  // LIM <n> <min> <max>: servo limits, saved in flash
+  if (strncmp(text, "LIM ", 4) == 0) {
+    int n;
+    float lo, hi;
+    char extra;
+    if (sscanf(text + 4, "%d %f %f %c", &n, &lo, &hi, &extra) != 3) {
+      return false;
+    }
+    if (!servos_.setLimits(n, lo, hi)) {
+      Serial.print("limits must be 0 <= min < max <= 180\r\n");
+    }
+    return true;
+  }
+
+  // J <s0> [s1] [s2] [s3]: several servos at once, arriving together; '*' leaves one alone
+  // JS <s0> [s1] [s2] [s3]: same, for a stream of targets (no sync, no reply); each may be
+  //   written deg:vel, vel = how fast that target is moving in deg/s
+  bool stream = strncmp(text, "JS ", 3) == 0;
+  if ((text[0] == 'J' && text[1] == ' ') || stream) {
+    float degs[NUM_SERVOS] = {};
+    float vels[NUM_SERVOS] = {};
+    bool has[NUM_SERVOS] = {};
+    const char *p = text + (stream ? 2 : 1);
+    int count = 0;
+    while (*p) {
+      while (*p == ' ') {
+        p++;
+      }
+      if (!*p) {
+        break;
+      }
+      if (count >= NUM_SERVOS) {
+        return false;
+      }
+      if (*p == '*') {
+        p++;
+      } else {
+        char *end;
+        degs[count] = strtof(p, &end);
+        if (end == p || !isfinite(degs[count])) {
+          return false;
+        }
+        if (stream && *end == ':') {
+          const char *v = end + 1;
+          vels[count] = strtof(v, &end);
+          if (end == v || !isfinite(vels[count])) {
+            return false;
+          }
+        }
+        if (*end != ' ' && *end != '\0') {
+          return false;
+        }
+        has[count] = true;
+        p = end;
+      }
+      count++;
+    }
+    if (count == 0) {
+      return false;
+    }
+    if (stream) {
+      servos_.streamTo(degs, has, vels);
+    } else {
+      servos_.moveMany(degs, has);
+    }
     return true;
   }
 
@@ -125,19 +266,29 @@ void Console::printStatus() {
 void Console::printHelp() const {
   Serial.printf("Move\r\n  B <deg>    base %.0f to %.0f\r\n", kBaseMinDeg, kBaseMaxDeg);
   for (int i = 0; i < NUM_SERVOS; i++) {
-    const ServoConfig &cfg = kServoCfg[i];
-    Serial.printf("  S%d <deg>   %s %.1f to %.1f\r\n", i, cfg.name, cfg.minDeg, cfg.maxDeg);
+    servos_.printLimits(i);
   }
   Serial.print(
+      "  J a b c d  servos S0..S3 together, * = leave alone\r\n"
+      "  JS a b c d same, streamed (gamepad): no sync, no reply; a:v = speed v\r\n"
+      "  R <pct>    turn J5 (360 servo) -100..100 %, 0 = stop; repeat within 0.4 s\r\n"
       "  U1 / U0    suction on / off\r\n"
-      "  H          home\r\n"
+      "  H          home (arm straight up)\r\n"
+      "  REACH      reach pose (stretched out flat)\r\n"
       "  X          stop\r\n"
+      "Servo setup\r\n"
+      "  SETHOME    servo positions now become home\r\n"
+      "  SETREACH   servo positions now become the reach pose\r\n"
+      "  SETHOME n d  home angle of servo n only (same for SETREACH)\r\n"
+      "  LIM n a b  servo n limits a to b deg (0..180)\r\n"
+      "  OFF [n]    servo n (or all) limp: no pulses until its next move\r\n"
+      "  DB [n] d   set the deadband help for slow moves, servo n or all (0..2 deg)\r\n"
       "Info\r\n"
       "  P          positions\r\n"
-      "  E          encoder and magnet\r\n"
       "Base setup\r\n"
-      "  CAL        calibrate encoder (moves the base)\r\n"
-      "  Z          this position is 0\r\n"
-      "  CLEAR      clear a fault\r\n"
-      "  FORGET     erase calibration\r\n");
+      "  BFIX c r   base turned r deg when told c: fix the step scale\r\n"
+      "  BSCALE [k] show or set the base step scale\r\n"
+      "  BSPEED [v] show or set the base speed, deg/s\r\n"
+      "  BX         stop the base only\r\n"
+      "  Z          this position is 0 (saved)\r\n");
 }

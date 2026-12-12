@@ -3,21 +3,54 @@
 static constexpr uint32_t kPwmHz = 50;
 static constexpr uint8_t kPwmBits = 14;
 static constexpr uint32_t kUpdateMs = 20;
+// A stream of targets (gamepad, dragging) arrives many times a second; writing flash on each
+// arrival would wear it and stall the loop (and the stepper) for milliseconds every time.
+static constexpr uint32_t kSaveIdleMs = 1000;
+static constexpr float kStreamTau = 0.10f;      // s: how closely a joint follows a JS stream
+static constexpr float kLeadFullVel = 1.5f;     // deg/s: from this speed the full deadband lead
+static constexpr uint32_t kStreamHoldMs = 80;   // a stream target older than this carries no speed
 static const char *const kSaveKey[NUM_SERVOS] = {"s0", "s1", "s2", "s3"};
+static const char kPosePrefix[] = {'h', 'r'};  // flash keys h0..h3, r0..r3
+static const char *const kPoseName[] = {"home", "reach"};
+static const char *const kPoseSaveCmd[] = {"SETHOME", "SETREACH"};
+
+// Flash key like "h2" or "lo1".
+static const char *key(const char *prefix, int n) {
+  static char buf[8];
+  snprintf(buf, sizeof(buf), "%s%d", prefix, n);
+  return buf;
+}
 
 void ServoJoints::setup() {
-  prefs_.begin("servo", false);
+  // "servo2": angles saved under the old pin mapping belong to other joints, so start fresh.
+  prefs_.begin("servo2", false);
+  // per joint now; the loaded shoulder and elbow start higher than the old single value
+  float oldDb = prefs_.getFloat("db", 0.25f);
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    deadband_[i] = constrain(prefs_.getFloat(key("db", i), i < 2 ? max(oldDb, 0.4f) : oldDb), 0.0f, 2.0f);
+  }
 
   for (int i = 0; i < NUM_SERVOS; i++) {
     const ServoConfig &cfg = kServoCfg[i];
-    if (ledcSetup(i, kPwmHz, kPwmBits) == 0) {
+    // duty 0: no pulses yet
+    if (!ledcAttachChannel(cfg.pin, kPwmHz, kPwmBits, i)) {
       Serial.printf("PWM setup failed: %s\r\n", cfg.name);
     }
-    ledcAttachPin(cfg.pin, i);  // duty 0: no pulses yet
+
+    minDeg_[i] = prefs_.getFloat(key("lo", i), cfg.minDeg);
+    maxDeg_[i] = prefs_.getFloat(key("hi", i), cfg.maxDeg);
 
     float saved = prefs_.getFloat(kSaveKey[i], cfg.homeDeg);
-    joints_[i].angle = constrain(saved, cfg.minDeg, cfg.maxDeg);
+    joints_[i].angle = constrain(saved, minDeg_[i], maxDeg_[i]);
     joints_[i].target = joints_[i].angle;
+  }
+
+  for (int p = 0; p < kNumPoses; p++) {
+    char prefix[2] = {kPosePrefix[p], '\0'};
+    hasPose_[p] = p == kHome || prefs_.isKey(key(prefix, 0));
+    for (int i = 0; i < NUM_SERVOS; i++) {
+      poseDeg_[p][i] = prefs_.getFloat(key(prefix, i), kServoCfg[i].homeDeg);
+    }
   }
 
   lastUpdateMs_ = millis();
@@ -25,29 +58,165 @@ void ServoJoints::setup() {
 
 // ---- Commands ----
 
-void ServoJoints::moveTo(int n, float deg) {
+void ServoJoints::aim(int n, float deg, float maxVel, float accel) {
+  if (n == kSpinServo) {
+    return;  // 360 deg servo: an angle would make it spin for ever
+  }
   const ServoConfig &cfg = kServoCfg[n];
   Joint &joint = joints_[n];
-
-  joint.target = constrain(deg, cfg.minDeg, cfg.maxDeg);
+  joint.target = constrain(deg, minDeg_[n], maxDeg_[n]);
+  joint.maxVel = constrain(maxVel, 1.0f, cfg.speed * speedScale_);
+  joint.accel = constrain(accel, 5.0f, cfg.accel * speedScale_);
+  joint.stream = false;  // streamTo() sets it again
   if (!joint.powered) {
     joint.waiting = true;  // update() wakes it
   }
-
-  Serial.printf("%s (GPIO%d) -> %.1f%s\r\n", cfg.name, cfg.pin, joint.target,
-                joint.target != deg ? " (limited)" : "");
 }
 
-void ServoJoints::home() {
+void ServoJoints::moveTo(int n, float deg) {
+  if (n == kSpinServo) {
+    Serial.printf("S%d is a 360 deg servo: use R <speed %%> to turn it\r\n", n);
+    return;
+  }
+  const ServoConfig &cfg = kServoCfg[n];
+  aim(n, deg, cfg.speed, cfg.accel);
+  Serial.printf("%s (GPIO%d) -> %.1f%s\r\n", cfg.name, cfg.pin, joints_[n].target,
+                joints_[n].target != deg ? " (limited)" : "");
+}
+
+// Time for a rest-to-rest move of dist degrees with this speed and acceleration.
+static float moveTime(float dist, float speed, float accel) {
+  if (dist * accel > speed * speed) {
+    return dist / speed + speed / accel;  // reaches full speed
+  }
+  return 2 * sqrtf(dist / accel);  // triangle profile
+}
+
+void ServoJoints::moveMany(const float deg[NUM_SERVOS], const bool has[NUM_SERVOS]) {
+  // The joint that needs longest sets the pace; the others run the same profile shape,
+  // scaled down to their own distance, so all of them start and finish together.
+  float dist[NUM_SERVOS] = {};
+  int slowest = -1;
+  float longest = 0;
   for (int i = 0; i < NUM_SERVOS; i++) {
-    moveTo(i, kServoCfg[i].homeDeg);
+    if (!has[i] || i == kSpinServo) {
+      continue;
+    }
+    const ServoConfig &cfg = kServoCfg[i];
+    dist[i] = fabsf(constrain(deg[i], minDeg_[i], maxDeg_[i]) - joints_[i].angle);
+    float t = moveTime(dist[i], cfg.speed * speedScale_, cfg.accel * speedScale_);
+    if (slowest < 0 || t > longest) {
+      slowest = i;
+      longest = t;
+    }
+  }
+  if (slowest < 0) {
+    return;
+  }
+
+  const ServoConfig &ref = kServoCfg[slowest];
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    if (!has[i]) {
+      continue;
+    }
+    float k = dist[slowest] > 0.01f ? dist[i] / dist[slowest] : 1.0f;
+    aim(i, deg[i], ref.speed * speedScale_ * k, ref.accel * speedScale_ * k);
+  }
+
+  Serial.print("joints ->");
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    Serial.printf(" %.1f", joints_[i].target);
+  }
+  Serial.print("\r\n");
+}
+
+void ServoJoints::streamTo(const float deg[NUM_SERVOS], const bool has[NUM_SERVOS],
+                           const float vel[NUM_SERVOS]) {
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    if (!has[i] || i == kSpinServo) {
+      continue;
+    }
+    Joint &joint = joints_[i];
+    float next = constrain(deg[i], minDeg_[i], maxDeg_[i]);
+    bool atLimit = next != deg[i];
+    aim(i, next, kServoCfg[i].speed, kServoCfg[i].accel);
+    joint.stream = true;
+    float top = kServoCfg[i].speed * speedScale_;
+    joint.ffVel = atLimit ? 0.0f : constrain(vel[i], -top, top);
+    joint.streamMs = millis();
   }
 }
 
+void ServoJoints::goPose(Pose p) {
+  if (!hasPose_[p]) {
+    Serial.printf("%s not saved yet: set the arm there, then %s\r\n", kPoseName[p], kPoseSaveCmd[p]);
+    return;
+  }
+  bool all[NUM_SERVOS];
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    all[i] = true;
+  }
+  moveMany(poseDeg_[p], all);
+}
+
+void ServoJoints::savePose(Pose p) {
+  char prefix[2] = {kPosePrefix[p], '\0'};
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    // A joint never powered may not be where its saved angle says; use its target instead.
+    poseDeg_[p][i] = joints_[i].target;
+    prefs_.putFloat(key(prefix, i), poseDeg_[p][i]);
+    Serial.printf("%s %s = %.1f\r\n", kPoseName[p], kServoCfg[i].name, poseDeg_[p][i]);
+  }
+  hasPose_[p] = true;
+}
+
+void ServoJoints::setPoseJoint(Pose p, int n, float deg) {
+  char prefix[2] = {kPosePrefix[p], '\0'};
+  poseDeg_[p][n] = constrain(deg, 0.0f, 180.0f);
+  prefs_.putFloat(key(prefix, n), poseDeg_[p][n]);
+  Serial.printf("%s %s = %.1f\r\n", kPoseName[p], kServoCfg[n].name, poseDeg_[p][n]);
+}
+
+bool ServoJoints::setLimits(int n, float lo, float hi) {
+  if (n < 0 || n >= NUM_SERVOS || !(lo >= 0 && lo < hi && hi <= 180)) {
+    return false;
+  }
+  minDeg_[n] = lo;
+  maxDeg_[n] = hi;
+  prefs_.putFloat(key("lo", n), lo);
+  prefs_.putFloat(key("hi", n), hi);
+  printLimits(n);
+  return true;
+}
+
+void ServoJoints::setDeadband(int n, float deg) {
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    if (n < 0 || n == i) {
+      deadband_[i] = constrain(deg, 0.0f, 2.0f);
+      prefs_.putFloat(key("db", i), deadband_[i]);
+    }
+  }
+  printDeadband();
+}
+
+void ServoJoints::printDeadband() const {
+  Serial.print("deadband");
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    Serial.printf(" %.2f", deadband_[i]);
+  }
+  Serial.print(" deg\r\n");
+}
+
+void ServoJoints::printLimits(int n) const {
+  Serial.printf("  S%d <deg>   %s %.1f to %.1f\r\n", n, kServoCfg[n].name, minDeg_[n], maxDeg_[n]);
+}
+
 void ServoJoints::stop() {
+  spin(0);
   for (int i = 0; i < NUM_SERVOS; i++) {
     Joint &joint = joints_[i];
     joint.waiting = false;
+    joint.vel = 0;
     if (joint.target == joint.angle) {
       continue;
     }
@@ -58,11 +227,34 @@ void ServoJoints::stop() {
   }
 }
 
+void ServoJoints::release(int n) {
+  if (n < 0 || n == kSpinServo) {
+    spin(0);
+  }
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    if (n >= 0 && i != n) {
+      continue;
+    }
+    Joint &joint = joints_[i];
+    joint.waiting = false;
+    joint.vel = 0;
+    joint.stream = false;
+    joint.target = joint.angle;
+    if (joint.powered) {
+      ledcWrite(kServoCfg[i].pin, 0);  // no pulses: the servo stops driving
+      joint.powered = false;
+      save(i);
+    }
+    Serial.printf("S%d %-8s %.1f off  (GPIO%d, %.1f to %.1f)\r\n", i, kServoCfg[i].name, joint.angle,
+                  kServoCfg[i].pin, minDeg_[i], maxDeg_[i]);
+  }
+}
+
 void ServoJoints::printStatus() const {
   for (int i = 0; i < NUM_SERVOS; i++) {
     const ServoConfig &cfg = kServoCfg[i];
     Serial.printf("S%d %-8s %.1f%s  (GPIO%d, %.1f to %.1f)\r\n", i, cfg.name, joints_[i].angle,
-                  joints_[i].powered ? "" : " off", cfg.pin, cfg.minDeg, cfg.maxDeg);
+                  joints_[i].powered ? "" : " off", cfg.pin, minDeg_[i], maxDeg_[i]);
   }
 }
 
@@ -75,10 +267,23 @@ void ServoJoints::update() {
   }
   lastUpdateMs_ = now;
 
+  if (spinPct_ != 0 && now - spinMs_ > kSpinTimeoutMs) {
+    spin(0);  // the app went quiet (button released, cable pulled): never spin on alone
+  }
   wakeNext(now);
   for (int i = 0; i < NUM_SERVOS; i++) {
     ramp(i);
+    Joint &joint = joints_[i];
+    if (joint.unsaved && joint.vel == 0 && joint.angle == joint.target &&
+        now - joint.arrivedMs >= kSaveIdleMs) {
+      save(i);
+    }
   }
+}
+
+void ServoJoints::arrived(int n) {
+  joints_[n].unsaved = true;
+  joints_[n].arrivedMs = millis();
 }
 
 void ServoJoints::wakeNext(uint32_t now) {
@@ -102,28 +307,104 @@ void ServoJoints::wakeNext(uint32_t now) {
   }
 }
 
+// One 20 ms step of a trapezoid profile: speed up at `accel`, cruise at `maxVel`, and slow down
+// in time to stop on the target. Speed carries over when the target changes mid-move, so a
+// stream of new targets (dragging in the app) gives one continuous motion, not stop-and-go.
 void ServoJoints::ramp(int n) {
   Joint &joint = joints_[n];
-  if (!joint.powered || joint.angle == joint.target) {
+  if (!joint.powered || (joint.angle == joint.target && joint.vel == 0)) {
     return;
   }
 
-  float maxStep = kServoCfg[n].speed * kUpdateMs / 1000.0f;
-  write(n, armmath::stepTowards(joint.angle, joint.target, maxStep));
-  if (joint.angle == joint.target) {
-    save(n);  // only on arrival, to spare the flash
+  const float dt = kUpdateMs / 1000.0f;
+  float d = joint.target - joint.angle;
+  float dvMax = joint.accel * dt;
+
+  if (joint.stream) {
+    // Streamed targets come every 20 ms, each a little further on. The joint moves at the
+    // target's own speed (feed-forward) plus a correction proportional to the distance left
+    // (time constant kStreamTau): it glides along with almost no lag instead of chasing points.
+    // When the stream stops, the feed-forward drops out and the joint eases onto the last target.
+    float ff = millis() - joint.streamMs <= kStreamHoldMs ? joint.ffVel : 0.0f;
+    if (ff == 0 && fabsf(d) < 0.01f && fabsf(joint.vel) < 0.5f) {
+      joint.vel = 0;
+      write(n, joint.target);
+      arrived(n);
+      return;
+    }
+    float wanted = constrain(ff + d / kStreamTau, -joint.maxVel, joint.maxVel);
+    joint.vel += constrain(wanted - joint.vel, -dvMax, dvMax);
+    float next = joint.angle + joint.vel * dt;
+    if (ff == 0 && ((d > 0 && next > joint.target) || (d < 0 && next < joint.target))) {
+      next = joint.target;  // stopping: never pass the last target
+      joint.vel = 0;
+    }
+    // Lead grows smoothly with the speed (full from kLeadFullVel): a joint whose speed passes
+    // through zero (one joint turning round mid-line) no longer flips its pulse by 2 x deadband.
+    float lead = deadband_[n] * constrain(ff / kLeadFullVel, -1.0f, 1.0f);
+    write(n, constrain(next, minDeg_[n], maxDeg_[n]), lead);
+    return;
   }
+
+  if (fabsf(d) < 0.05f && fabsf(joint.vel) <= dvMax) {
+    joint.vel = 0;
+    write(n, joint.target);
+    arrived(n);
+    return;
+  }
+
+  float wanted = copysignf(fminf(joint.maxVel, sqrtf(2 * joint.accel * fabsf(d))), d);
+  joint.vel += constrain(wanted - joint.vel, -dvMax, dvMax);
+  float next = joint.angle + joint.vel * dt;
+
+  if ((d > 0 && next >= joint.target) || (d < 0 && next <= joint.target)) {
+    next = joint.target;
+    joint.vel = 0;
+  }
+  write(n, next);
+  if (next == joint.target && joint.vel == 0) {
+    arrived(n);
+  }
+}
+
+void ServoJoints::setCarry(bool on) {
+  speedScale_ = on ? kCarryServoSpeed : 1.0f;
+  for (int i = 0; i < NUM_SERVOS; i++) {
+    Joint &joint = joints_[i];
+    joint.maxVel = fminf(joint.maxVel, kServoCfg[i].speed * speedScale_);
+    joint.accel = fminf(joint.accel, kServoCfg[i].accel * speedScale_);
+  }
+}
+
+void ServoJoints::spin(float pct) {
+  pct = constrain(pct, -100.0f, 100.0f);
+  spinMs_ = millis();
+  if (fabsf(pct) < 0.5f) {
+    pct = 0;
+  }
+  if (pct == spinPct_) {
+    return;
+  }
+  spinPct_ = pct;
+  const ServoConfig &cfg = kServoCfg[kSpinServo];
+  if (pct == 0) {
+    ledcWrite(cfg.pin, 0);  // no pulses: a continuous servo stops dead, whatever its trim
+    return;
+  }
+  float us = kSpinStopUs + pct / 100.0f * kSpinSpanUs;
+  ledcWrite(cfg.pin, armmath::pulseToDuty(us, kPwmHz, kPwmBits));
 }
 
 // ---- Hardware ----
 
-void ServoJoints::write(int n, float deg) {
+void ServoJoints::write(int n, float deg, float extra) {
   const ServoConfig &cfg = kServoCfg[n];
   joints_[n].angle = deg;
-  float us = armmath::servoPulseUs(deg, cfg.minUs, cfg.maxUs);
-  ledcWrite(n, armmath::pulseToDuty(us, kPwmHz, kPwmBits));
+  float us = armmath::servoPulseUs(constrain(deg + extra, 0.0f, 180.0f), cfg.minUs, cfg.maxUs);
+  ledcWrite(cfg.pin, armmath::pulseToDuty(us, kPwmHz, kPwmBits));
 }
 
 void ServoJoints::save(int n) {
+  joints_[n].unsaved = false;
   prefs_.putFloat(kSaveKey[n], joints_[n].angle);
 }

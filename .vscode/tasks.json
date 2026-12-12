@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Desktop app (Python + PySide6) with Xbox controller support; talks to the board directly.
+      // Close it before uploading firmware (only one program can hold the serial port).
+      "label": "Arm app",
+      "type": "process",
+      "command": "${env:LOCALAPPDATA}\\Programs\\Python\\Python312\\python.exe",
+      "args": ["${workspaceFolder}/tools/arm_app.py"],
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "dedicated" }
+    },
+    {
+      // Serial bridge for tools/arm_control.html. Then: Ctrl+Shift+P -> "Simple Browser: Show"
+      // -> http://localhost:8765. Stop this task (trash icon) before uploading firmware.
+      "label": "Arm control",
+      "type": "process",
+      "command": "${env:LOCALAPPDATA}\\Programs\\Python\\Python312\\python.exe",
+      "args": ["${workspaceFolder}/tools/arm_bridge.py"],
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}

@@ -24,7 +24,7 @@ class Console {
   ServoJoints &servos_;
   Suction &suction_;
 
-  char line_[32] = {};
+  char line_[96] = {};  // room for "JS a:v b:v c:v d:v" with speeds
   size_t length_ = 0;
   bool tooLong_ = false;
 };
