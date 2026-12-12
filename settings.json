@@ -1,0 +1,83 @@
+{
+  "upright": {
+    "shoulder": 130.6,
+    "elbow": 45.7,
+    "wrist": 47.3,
+    "gripper": 161.5
+  },
+  "trim": {
+    "wrist": 8.042
+  },
+  "wrist_cal": [
+    [
+      0.0,
+      11.964
+    ],
+    [
+      53.9,
+      9.66
+    ],
+    [
+      74.2,
+      8.356
+    ],
+    [
+      91.1,
+      11.26
+    ],
+    [
+      99.9,
+      12.82
+    ]
+  ],
+  "flip": {
+    "shoulder": true,
+    "wrist": true,
+    "base": true
+  },
+  "tool_mode": "180",
+  "z_min": 50.0,
+  "z_max": 220.0,
+  "tilt": 7,
+  "lift_mm": 20.0,
+  "default_reach": 270,
+  "heights": [
+    84,
+    99
+  ],
+  "safe_pose": [
+    136.0,
+    105.0,
+    19.2
+  ],
+  "pad": {
+    "enabled": true,
+    "tip_speed": 230,
+    "base_speed": 10,
+    "j5_speed": 60.0,
+    "hop_mm": 2
+  },
+  "pick": {
+    "travel_z": 125.0,
+    "approach": 15.0,
+    "slow": 10.0,
+    "hold_s": 0.8,
+    "release_s": 0.8,
+    "points": {
+      "tru": {
+        "pick": {
+          "b": -51.0,
+          "x": 183.64,
+          "z": 55.38,
+          "j5": 161.5
+        },
+        "place": {
+          "b": 15.3,
+          "x": 186.33,
+          "z": 85.5,
+          "j5": 161.5
+        }
+      }
+    }
+  }
+}
