@@ -943,7 +943,7 @@ class MainWindow(QMainWindow):
                 w = box.takeAt(0).widget()
                 if w:
                     w.deleteLater()
-        servos = sorted((j for j in self.joints.values() if j.key != "B"), key=lambda j: j.key)
+        servos = sorted((j for j in self.joints.values() if j.key != "B" and j.name != "gripper"), key=lambda j: j.key)
         if "base" in self.joints:
             j = self.joints["base"]
             j.row = JointRow(self, j)
@@ -959,14 +959,44 @@ class MainWindow(QMainWindow):
             j.row = JointRow(self, j)
             j.row.enable(self.connected)
             self.slider_box.addWidget(j.row)
+        if servos:
+            self.slider_box.addWidget(self._j5_row())
         self.draw()
+
+    def _j5_row(self):
+        """J5 gripper turn: a 360 deg servo, so no angle: hold a button to turn, release to stop."""
+        left, right = self._np(button("◀ Xoay trái")), self._np(button("Xoay phải ▶"))
+        stop = self._np(button("Dừng", "danger"))
+        self.j5_speed = self._dspin(PAD_SPIN, 1, 100, 1, " %")
+        for b, sign in ((left, -1), (right, 1)):
+            b.setEnabled(self.connected)
+            b.pressed.connect(lambda sg=sign: self._j5_hold(sg))
+            b.released.connect(self._j5_release)
+        stop.clicked.connect(self._j5_release)
+        return hrow(label("J5 gripper (360°)"), left, right, stop, label("Tốc độ"), self.j5_speed)
+
+    def _j5_hold(self, sign):
+        self._j5_btn = sign
+        if getattr(self, "_j5_timer", None) is None:
+            self._j5_timer = QTimer(self, interval=150, timeout=self._j5_tick)
+        self._j5_tick()
+        self._j5_timer.start()
+
+    def _j5_tick(self):
+        pct = self._j5_btn * self.j5_speed.value() * self.cal.sign("gripper")
+        self.send(f"R {pct:g}")
+
+    def _j5_release(self):
+        if getattr(self, "_j5_timer", None) is not None:
+            self._j5_timer.stop()
+        self.send("R 0")
 
     def render_limits(self):
         while self.lim_rows.count():
             w = self.lim_rows.takeAt(0).widget()
             if w:
                 w.deleteLater()
-        for j in sorted((j for j in self.joints.values() if j.key != "B"), key=lambda j: j.key):
+        for j in sorted((j for j in self.joints.values() if j.key != "B" and j.name != "gripper"), key=lambda j: j.key):
             lo, hi = QLineEdit(f"{j.lo:g}"), QLineEdit(f"{j.hi:g}")
             for w in (lo, hi):
                 w.setFixedWidth(64)
@@ -1155,8 +1185,7 @@ class MainWindow(QMainWindow):
         self.side.update()
         self.reach_l.setText(f"{pts[3][0]:.0f}")
         self.height_l.setText(f"{pts[3][1]:.0f}")
-        g = self.cal.tilt("gripper", self.angle_of("gripper")) if "gripper" in self.joints else None
-        self.j5_l.setText("–" if g is None else f"{'+' if g > 0 else ''}{g:.1f}°")
+        self.j5_l.setText("360°")
         self.trim_wrist.setText(f"{self.angle_of('wrist'):.1f}°" if "wrist" in self.joints else "–")
         self.swap_val.setText(self.trim_wrist.text())
         w = self.joints.get("wrist")
@@ -2402,8 +2431,8 @@ def demo(win: MainWindow):
     win.set_connected("COM4")
     for ln in ["B <deg>    base -175 to 175", "  S0 <deg>   shoulder 45.6 to 180.0",
                "  S1 <deg>   elbow 7.0 to 170.0", "  S2 <deg>   wrist 0.0 to 90.0",
-               "  S3 <deg>   gripper 0.0 to 180.0", "base      20.0 (open loop)",
+               "base      20.0 (open loop)",
                "S0 shoulder 100.0  (GPIO0, 45.6 to 180.0)", "S1 elbow    130.0  (GPIO1, 7.0 to 170.0)",
-               "S2 wrist    30.0  (GPIO3, 0.0 to 90.0)", "S3 gripper  161.5 off  (GPIO10, 0.0 to 180.0)",
+               "S2 wrist    30.0  (GPIO3, 0.0 to 90.0)",
                "suction   off", "base speed 60 deg/s", "base scale 1.000 (22.22 steps/deg)"]:
         win.on_line(ln)

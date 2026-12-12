@@ -33,7 +33,9 @@
   "flip": {
     "shoulder": true,
     "wrist": true,
-    "base": true
+    "base": true,
+    "gripper": false,
+    "elbow": false
   },
   "tool_mode": "180",
   "z_min": 50.0,
@@ -41,6 +43,7 @@
   "tilt": 7,
   "lift_mm": 20.0,
   "default_reach": 270,
+  "tool_len": 114.5,
   "heights": [
     84,
     99

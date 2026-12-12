@@ -64,7 +64,7 @@ constexpr ServoConfig kServoCfg[NUM_SERVOS] = {
   //  name        pin  min     max      minUs maxUs  home     speed   accel
   {"shoulder",    0,   45.6f,  180.0f,  500,  2500, 135.6f,  60.0f, 120.0f},  // S0, J2: 20 kg servo
   {"elbow",       1,    7.0f,  170.0f,  500,  2500,  87.5f,  80.0f, 160.0f},  // S1, J3: MG996R
-  {"wrist",       3,    0.0f,   90.0f,  500,  2500,  45.5f, 120.0f, 300.0f},  // S2, J4: MG90S
+  {"wrist",       3,    0.0f,   90.0f,  500,  2500,  45.5f,  90.0f, 150.0f},  // S2, J4: MG90S
   {"gripper",    10,    0.0f,  180.0f,  500,  2500, 165.0f,  60.0f, 150.0f},  // S3, J5: MG90S 360
   //  S3 is a 360 deg servo (section 3): only its name and pin are used.
 };

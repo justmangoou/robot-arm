@@ -58,17 +58,27 @@ def qc(name: str, alpha: float = 1.0) -> QColor:
     return c
 
 
+import sys as _sys
+if _sys.platform == "darwin":
+    UI_FONT, MONO_FONT = '".AppleSystemUIFont", "Helvetica Neue"', "Menlo"
+elif _sys.platform == "win32":
+    UI_FONT, MONO_FONT = '"Segoe UI"', "Consolas"
+else:
+    UI_FONT, MONO_FONT = '"Noto Sans", "DejaVu Sans"', '"DejaVu Sans Mono"'
+UI_FAMILY = UI_FONT.split(",")[0].strip('"')
+
+
 def stylesheet() -> str:
     t = tokens()
     return f"""
-    QWidget {{ background: {t['bg']}; color: {t['text']}; font-family: "Segoe UI"; font-size: 10pt; }}
+    QWidget {{ background: {t['bg']}; color: {t['text']}; font-family: {UI_FONT}; font-size: 13px; }}
     QScrollArea, QScrollArea > QWidget > QWidget {{ border: 0; }}
     QFrame#card {{ background: {t['card']}; border: 1px solid {t['line']}; border-radius: 10px; }}
     QFrame#card QWidget {{ background: transparent; }}
-    QLabel#h1 {{ font-size: 15pt; font-weight: 700; }}
-    QLabel#h2 {{ font-size: 8.5pt; font-weight: 600; color: {t['muted']}; letter-spacing: 1px; }}
-    QLabel#note, QCheckBox#note {{ font-size: 8.5pt; color: {t['muted']}; }}
-    QLabel#lim {{ font-size: 8.5pt; color: {t['muted']}; }}
+    QLabel#h1 {{ font-size: 20px; font-weight: 700; }}
+    QLabel#h2 {{ font-size: 11px; font-weight: 600; color: {t['muted']}; letter-spacing: 1px; }}
+    QLabel#note, QCheckBox#note {{ font-size: 11px; color: {t['muted']}; }}
+    QLabel#lim {{ font-size: 11px; color: {t['muted']}; }}
     QLabel#good {{ color: {t['ok']}; font-weight: 600; }}
     QLabel#bad {{ color: {t['warn']}; font-weight: 600; }}
     QLabel#status {{ color: {t['muted']}; }}
@@ -88,7 +98,7 @@ def stylesheet() -> str:
     QLineEdit#valOff {{ color: {t['muted']}; }}
     QComboBox QAbstractItemView {{ background: {t['card']}; selection-background-color: {t['accent']}; }}
     QPlainTextEdit {{ background: {t['bg']}; border: 1px solid {t['line']}; border-radius: 7px;
-                      font-family: Consolas; font-size: 9pt; }}
+                      font-family: {MONO_FONT}; font-size: 12px; }}
     QSlider::groove:horizontal {{ height: 6px; background: {t['line']}; border-radius: 3px; }}
     QSlider::sub-page:horizontal {{ background: {t['accent']}; border-radius: 3px; }}
     QSlider::handle:horizontal {{ background: {t['accent']}; width: 16px; height: 16px; margin: -6px 0;
@@ -97,7 +107,7 @@ def stylesheet() -> str:
     QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid {t['muted']}; border-radius: 3px;
                             background: {t['card']}; }}
     QCheckBox::indicator:checked {{ background: {t['accent']}; border-color: {t['accent']}; }}
-    QToolButton {{ border: 0; color: {t['muted']}; font-size: 9pt; }}
+    QToolButton {{ border: 0; color: {t['muted']}; font-size: 12px; }}
     QFrame#poseRow {{ border: 1px solid {t['line']}; border-radius: 8px; }}
     QFrame#sep {{ background: {t['line']}; max-height: 1px; min-height: 1px; }}
     """

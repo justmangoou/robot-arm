@@ -1,5 +1,5 @@
-"""Per-user settings, kept in %APPDATA%/robot-arm/settings.json (the browser's localStorage
-equivalent). Unknown or broken files fall back to the defaults."""
+"""Settings, kept in settings.json at the repo root (the browser's localStorage equivalent).
+Unknown or broken files fall back to the defaults."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .kinematics import DEFAULT_UPRIGHT
 
-PATH = Path(os.environ.get("APPDATA", Path.home())) / "robot-arm" / "settings.json"
+PATH = Path(__file__).resolve().parents[2] / "settings.json"  # repo root
 
 DEFAULTS = {
     "upright": dict(DEFAULT_UPRIGHT),  # servo angles of the upright pose (from SETHOME/SETREACH)

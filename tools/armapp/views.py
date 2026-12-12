@@ -12,6 +12,7 @@ from PySide6.QtGui import QFont, QImage, QPainter, QPainterPath, QPen, QTransfor
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from . import kinematics as k
+from . import theme
 from .theme import qc
 
 SCALE = 0.85  # mm -> view units in the side view
@@ -62,7 +63,7 @@ class BoxView(QWidget):
 
 
 def _font(px: float, bold=False) -> QFont:
-    f = QFont("Segoe UI")
+    f = QFont(theme.UI_FAMILY)
     f.setPixelSize(max(1, int(round(px))))
     f.setBold(bold)
     return f
