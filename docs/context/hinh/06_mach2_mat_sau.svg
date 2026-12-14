@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1180" font-family="Segoe UI, Arial, sans-serif">
-<rect width="2000" height="1180" fill="#fff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1420" font-family="Segoe UI, Arial, sans-serif">
+<rect width="2000" height="1420" fill="#fff"/>
 <text x="1000" y="48" text-anchor="middle" font-size="34" font-weight="700">MẶT SAU (mặt hàn) MẠCH 2 · đã lật gương: trái ↔ phải</text>
-<text x="1000" y="80" text-anchor="middle" font-size="16" fill="#444">2 × ADS1115 trên header cái · tụ 104 · header 4P → mạch 1 · JST-XH 8P → tay master</text>
+<text x="1000" y="80" text-anchor="middle" font-size="16" fill="#444">2 × ADS1115 trên header cái · tụ 104 · header 4P → 4 dây thẳng tới ESP32 · JST-XH 8P → cáp 8 sợi → tay master</text>
 <rect x="312.8" y="158.6" width="1100.4" height="856.8" rx="25.2" fill="#2e8b57" stroke="#1d5e3a" stroke-width="3"/>
 <circle cx="344.3" cy="190.1" r="13.9" fill="#fff"/>
 <circle cx="1381.7" cy="190.1" r="13.9" fill="#fff"/>
@@ -835,8 +835,41 @@
 <rect x="822.8" y="972.9" width="38.5" height="17" rx="2" fill="#8e44ad"/><text x="842.0" y="984.9" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">6·3V3</text>
 <rect x="783.8" y="972.9" width="32.4" height="17" rx="2" fill="#d81b60"/><text x="800.0" y="984.9" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">7·SW</text>
 <rect x="741.8" y="972.9" width="32.4" height="17" rx="2" fill="#6a1b9a"/><text x="758.0" y="984.9" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">8·J5</text>
-<text x="1241.0" y="1067.4" font-size="14" font-weight="700" text-anchor="middle">header 4P → mạch 1</text>
+<text x="1241.0" y="1067.4" font-size="14" font-weight="700" text-anchor="middle">header 4P → ESP32</text>
 <text x="905.0" y="1067.4" font-size="14" font-weight="700" text-anchor="middle">JST-XH 8P → tay master</text>
+<rect x="1288.9" y="1002.0" width="30.2" height="16" rx="2" fill="#455a64"/><text x="1304.0" y="1013.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">→3V3</text>
+<rect x="1246.9" y="1002.0" width="30.2" height="16" rx="2" fill="#455a64"/><text x="1262.0" y="1013.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">→GND</text>
+<rect x="1207.7" y="1002.0" width="24.6" height="16" rx="2" fill="#455a64"/><text x="1220.0" y="1013.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">→G7</text>
+<rect x="1165.7" y="1002.0" width="24.6" height="16" rx="2" fill="#455a64"/><text x="1178.0" y="1013.0" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">→G6</text>
+<rect x="1035.5" y="1003.0" width="32.9" height="15" rx="2" fill="#455a64"/><text x="1052.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">CA J4</text>
+<rect x="993.5" y="1003.0" width="32.9" height="15" rx="2" fill="#455a64"/><text x="1010.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">CA J3</text>
+<rect x="951.5" y="1003.0" width="32.9" height="15" rx="2" fill="#455a64"/><text x="968.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">CA J2</text>
+<rect x="909.5" y="1003.0" width="32.9" height="15" rx="2" fill="#455a64"/><text x="926.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">CA J1</text>
+<rect x="862.6" y="1003.0" width="42.9" height="15" rx="2" fill="#455a64"/><text x="884.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">CA ch.1</text>
+<rect x="820.6" y="1003.0" width="42.9" height="15" rx="2" fill="#455a64"/><text x="842.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">CA ch.3</text>
+<rect x="776.1" y="1003.0" width="47.9" height="15" rx="2" fill="#455a64"/><text x="800.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">công tắc</text>
+<rect x="741.5" y="1003.0" width="32.9" height="15" rx="2" fill="#455a64"/><text x="758.0" y="1013.0" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">CA J5</text>
+<line x1="315.8" y1="148.6" x2="315.8" y2="1025.4" stroke="#d32f2f" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="306.8" y="142.6" font-size="13" font-weight="700" fill="#d32f2f">✂ cắt 1,2 mm mép này (ngoài hàng lỗ, không mất lỗ)</text>
+<text x="330" y="1150" font-size="18" font-weight="700">Chân nào đi đâu (CA = chiết áp; chân CA nhìn MẶT SAU, chân xuống: trái 3 · giữa 2 · phải 1)</text>
+<rect x="330.0" y="1171.0" width="80.0" height="19" rx="2" fill="#00897b"/><text x="370.0" y="1185.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 1 · J4</text>
+<text x="450" y="1185" font-size="14">→ CA J4 (cổ tay), chân 2 giữa</text>
+<rect x="330.0" y="1201.0" width="80.0" height="19" rx="2" fill="#2e7d32"/><text x="370.0" y="1215.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 2 · J3</text>
+<text x="450" y="1215" font-size="14">→ CA J3 (khuỷu), chân 2 giữa</text>
+<rect x="330.0" y="1231.0" width="80.0" height="19" rx="2" fill="#ef6c00"/><text x="370.0" y="1245.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 3 · J2</text>
+<text x="450" y="1245" font-size="14">→ CA J2 (vai), chân 2 giữa</text>
+<rect x="330.0" y="1261.0" width="80.0" height="19" rx="2" fill="#c62828"/><text x="370.0" y="1275.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 4 · J1</text>
+<text x="450" y="1275" font-size="14">→ CA J1 (đế), chân 2 giữa</text>
+<rect x="1000.0" y="1171.0" width="87.2" height="19" rx="2" fill="#1b1b1b"/><text x="1043.6" y="1185.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 5 · GND</text>
+<text x="1120" y="1185" font-size="14">→ chân 1 (phải) cả 5 CA + chân ngoài công tắc phía NHẢ</text>
+<rect x="1000.0" y="1201.0" width="87.2" height="19" rx="2" fill="#8e44ad"/><text x="1043.6" y="1215.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 6 · 3V3</text>
+<text x="1120" y="1215" font-size="14">→ chân 3 (trái) cả 5 CA + chân ngoài công tắc phía HÚT</text>
+<rect x="1000.0" y="1231.0" width="80.0" height="19" rx="2" fill="#d81b60"/><text x="1040.0" y="1245.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 7 · SW</text>
+<text x="1120" y="1245" font-size="14">→ chân GIỮA công tắc gạt</text>
+<rect x="1000.0" y="1261.0" width="80.0" height="19" rx="2" fill="#6a1b9a"/><text x="1040.0" y="1275.0" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">JST 8 · J5</text>
+<text x="1120" y="1275" font-size="14">→ CA J5 (xoay giác), chân 2 giữa</text>
+<text x="330" y="1316" font-size="14"><tspan font-weight="700">Header 4P → ESP32 (4 dây thẳng):</tspan> 3V3 → 3V3 · GND → GND · SCL → G7 · SDA → G6</text>
+<text x="330" y="1340" font-size="14"><tspan font-weight="700">Trong hộp:</tspan> hàng 17 (2 giắc) quay về phía mạch hạ áp XL4016; mép cột 0 (header 4P) quay về phía mạch 1 / ESP32; mép đã cắt sát vách.</text>
 <rect x="1290.9" y="622.0" width="26.3" height="17" rx="2" fill="#8e44ad"/><text x="1304.0" y="634.0" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">3V3</text>
 <rect x="1248.9" y="874.0" width="26.3" height="17" rx="2" fill="#1b1b1b"/><text x="1262.0" y="886.0" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">GND</text>
 <rect x="1206.9" y="874.0" width="26.3" height="17" rx="2" fill="#e08a00"/><text x="1220.0" y="886.0" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">SCL</text>

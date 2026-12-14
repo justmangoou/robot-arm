@@ -84,10 +84,17 @@ def make_combined():
     s = ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 2000 1880" '
          'font-family="Segoe UI, Arial, sans-serif">',
          '<image href="src/so_do_gop_cu.webp" x="0" y="0" width="2000" height="1880"/>',
-         # cover the old master panel (stop before board-1's 4-pin header at x~767)
-         '<rect x="25" y="91" width="733" height="758" rx="12" fill="#f3f7fb"/>',
-         '<text x="42" y="118" font-size="16" font-weight="700" fill="#1f3a5a">MẠCH 2 · board 5×7 cm (24×18 lỗ) · mặt trên · 2 × ADS1115 · TRONG HỘP</text>',
-         '<text x="42" y="140" font-size="13" fill="#333">ADS cắm trên header cái 10 chân · dây nối ở MẶT SAU: xem hình 06_mach2_mat_sau.png</text>']
+         # erase the whole old left panel, frame included (all boards are in the same box anyway)
+         '<rect x="12" y="78" width="800" height="786" fill="#fff"/>',
+         # right edge of the old frame (x=815): erase except where the 4 wires cross it
+         ''.join(f'<rect x="811" y="{a}" width="8" height="{b - a}" fill="#fff"/>' for a, b in
+                 ((80, 683), (691, 708), (716, 732), (740, 757), (765, 860))),
+         '<rect x="756" y="80" width="62" height="12" fill="#fff"/><rect x="756" y="846" width="62" height="16" fill="#fff"/>',
+         # old 4-pin intermediate header of board 1 + its labels: removed (wires go straight to the ESP32)
+         '<rect x="728" y="668" width="62" height="108" fill="#fff"/>',
+         '<rect x="770" y="784" width="96" height="24" fill="#fff"/>',
+         '<text x="30" y="112" font-size="17" font-weight="700" fill="#1f3a5a">MẠCH 2 · board 5×7 cm (24×18 lỗ, cắt 1,2 mm mép cột 23) · mặt trên · 2 × ADS1115</text>',
+         '<text x="30" y="134" font-size="13" fill="#333">ADS cắm trên header cái 10 chân · dây nối ở MẶT SAU: xem hình 06_mach2_mat_sau.png</text>']
     b, (X0, Y0, X1, Y1) = board(hx, hy, p, False, False)
     s.append(b)
     # female headers under the modules
@@ -115,36 +122,59 @@ def make_combined():
     for c, n in JST8.items():
         s.append(f'<text x="{hx(c)}" y="{hy(17) + 1.3 * p:.1f}" font-size="8" text-anchor="middle" fill="#fff">{n}</text>')
     s.append(f'<text x="{hx(2.5):.1f}" y="{hy(17) + 1.3 * p:.1f}" font-size="8" text-anchor="middle" fill="#fff">3V3 GND SCL SDA</text>')
-    s.append(f'<text x="{hx(0.4):.1f}" y="{Y1 + 16:.1f}" font-size="12" text-anchor="end" fill="#1f3a5a" font-weight="700">4P → mạch 1</text>')
-    # 4 short wires to the existing 4-pin header of board 1 (pins at x~778, y 687/711/735/760)
-    tgt = {1: ("3V3", 735, 611, 748), 2: ("GND", 760, 604, 754), 3: ("SCL", 711, 597, 760), 4: ("SDA", 687, 590, 766)}
+    s.append(f'<text x="{hx(0.4):.1f}" y="{Y1 + 16:.1f}" font-size="12" text-anchor="end" fill="#1f3a5a" font-weight="700">4P → ESP32</text>')
+    # 4 wires straight from the 4P header to the ESP32 pins (they join the existing jumpers of board 1)
+    tgt = {1: ("3V3", 736, 611, 748), 2: ("GND", 761, 604, 754), 3: ("SCL", 712, 597, 760), 4: ("SDA", 687, 590, 766)}
     for c, (n, ty, yh, xd) in tgt.items():
-        path = f"M{hx(c)} {hy(17)} V{yh} H{xd} V{ty} H772"
+        path = f"M{hx(c)} {hy(17)} V{yh} H{xd} V{ty} H822"
         s.append(f'<path d="{path}" stroke="#fff" stroke-width="7" fill="none"/><path d="{path}" stroke="{COL[n]}" stroke-width="3.5" fill="none"/>')
-    s.append('<rect x="774" y="784" width="92" height="24" fill="#fff"/><text x="778" y="801" font-size="12" font-weight="700" fill="#1f3a5a">4 dây ngắn</text>')
-    s.append('<text x="600" y="584" font-size="11" font-weight="700" fill="#1f3a5a">4 dây ngắn → header 4P mạch 1</text>')
+    s.append('<text x="770" y="579" font-size="11" font-weight="700" fill="#1f3a5a" text-anchor="end">4 dây nối thẳng → chân ESP32: SDA→G6 · SCL→G7 · 3V3 · GND (bỏ header trung gian)</text>')
     # 8-wire cable down to the master
     cx0, cx1 = hx(7), hx(14)
-    s.append(f'<path d="M{(cx0 + cx1) / 2:.1f} {Y1 + 22:.1f} V{628}" stroke="#444" stroke-width="12" fill="none"/>')
-    s.append(f'<text x="{(cx0 + cx1) / 2 + 12:.1f}" y="620" font-size="11" fill="#333">JST-XH 8P · cáp 8 sợi ≤ 50 cm → tay master</text>')
-    # master box
-    s.append('<rect x="40" y="628" width="690" height="212" rx="10" fill="#fff" stroke="#1f3a5a" stroke-width="2"/>')
-    s.append('<text x="54" y="652" font-size="14" font-weight="700" fill="#1f3a5a">TAY MASTER (nửa cỡ): chỉ 5 chiết áp + 1 công tắc</text>')
+    cxm = (cx0 + cx1) / 2
+    s.append(f'<path d="M{cxm:.1f} {Y1 + 22:.1f} V{640}" stroke="#444" stroke-width="12" fill="none"/>')
+    s.append(f'<text x="{cxm + 12:.1f}" y="626" font-size="11" fill="#333">JST-XH 8P · cáp 8 sợi ≤ 50 cm ra khỏi hộp → tay master</text>')
+    # master: 5 real WH148 pots seen from the back + the toggle switch
+    s.append('<rect x="22" y="642" width="720" height="214" rx="10" fill="#fafafa" stroke="#90a4ae" stroke-width="1.5" stroke-dasharray="6 4"/>')
+    s.append('<text x="34" y="662" font-size="13" font-weight="700" fill="#1f3a5a">TAY MASTER (nửa cỡ) · 5 chiết áp WH148 B10K trục 20 mm (nhìn MẶT SAU, chân quay xuống) + công tắc gạt</text>')
+    sc = 0.19
+    # pot photo crop in chiet_ap_mat_sau.webp: x 80..460, y 200..750; pin tips (left, mid, right)
+    tips = ((265, 740), (352, 707), (440, 672))
+    BUS3, BUSG = 798, 810
     pots = [("J1 đế", "J1"), ("J2 vai", "J2"), ("J3 khuỷu", "J3"), ("J4 cổ tay", "J4"), ("J5 xoay", "J5")]
+    jno = {n: JST_NO[c] for c, n in JST8.items()}
     for i, (lbl, n) in enumerate(pots):
-        x = 90 + i * 80
-        s.append(f'<circle cx="{x}" cy="694" r="22" fill="#455a64"/><circle cx="{x}" cy="694" r="8" fill="#b0bec5"/>')
-        s.append(f'<text x="{x}" y="734" font-size="12" font-weight="700" text-anchor="middle" fill="{COL[n]}">{lbl}</text>')
-        s.append(f'<text x="{x}" y="748" font-size="10" text-anchor="middle" fill="#333">WH148 B10K</text>')
-    s.append('<text x="54" y="772" font-size="11" fill="#333">Mỗi chiết áp: chân 1 → GND · chân 2 (giữa) → Jx · chân 3 → 3V3</text>')
-    s.append('<rect x="490" y="678" width="44" height="32" rx="5" fill="#eceff1" stroke="#455a64" stroke-width="2"/>'
-             '<line x1="512" y1="694" x2="525" y2="683" stroke="#455a64" stroke-width="4" stroke-linecap="round"/>'
-             '<text x="512" y="734" font-size="12" text-anchor="middle" font-weight="700" fill="#d81b60">SW gạt</text>'
-             '<text x="512" y="748" font-size="10" text-anchor="middle" fill="#333">3 chân ON–ON</text>')
-    s.append('<text x="54" y="790" font-size="11" fill="#333">Công tắc: chân giữa → SW · 2 chân ngoài → 3V3 / GND · gạt về 3V3 = HÚT · không cần điện trở</text>')
-    pin = " · ".join(f"{JST_NO[c]} {n}" for c, n in JST8.items())
-    s.append(f'<text x="54" y="810" font-size="11" font-weight="700" fill="#1f3a5a">Giắc 8P (trái → phải, nhìn mặt trên): {pin}</text>')
-    s.append('<text x="54" y="830" font-size="11" fill="#333">Tụ 104 nằm trên mạch 2 (sát ADS) · không cần linh kiện nào khác ở tay master</text>')
+        x0, y0 = 40 + i * 118, 686
+        s.append(f'<svg x="{x0}" y="{y0}" width="{380 * sc:.1f}" height="{550 * sc:.1f}" viewBox="80 200 380 550">'
+                 f'<image href="src/chiet_ap_mat_sau.webp" x="0" y="0" width="1024" height="1024"/></svg>')
+        s.append(f'<text x="{x0 + 36}" y="{y0 - 6}" font-size="13" font-weight="700" text-anchor="middle" fill="{COL[n]}">{lbl}</text>')
+        (lx, ly), (mx, my), (rx, ry) = [(x0 + (tx - 80) * sc, y0 + (ty - 200) * sc) for tx, ty in tips]
+        # left pin = chân 3 -> 3V3, right pin = chân 1 -> GND, middle = chân 2 -> Jx
+        s.append(f'<path d="M{lx:.1f} {ly:.1f} V{BUS3}" stroke="{COL["3V3"]}" stroke-width="2.5" fill="none"/><circle cx="{lx:.1f}" cy="{BUS3}" r="3" fill="{COL["3V3"]}"/>')
+        s.append(f'<path d="M{rx:.1f} {ry:.1f} V{BUSG}" stroke="{COL["GND"]}" stroke-width="2.5" fill="none"/><circle cx="{rx:.1f}" cy="{BUSG}" r="3" fill="{COL["GND"]}"/>')
+        s.append(f'<path d="M{mx:.1f} {my:.1f} V{y0 + 140}" stroke="{COL[n]}" stroke-width="2.5" fill="none"/>')
+        s.append(tag(mx, y0 + 148, f"{n} → JST {jno[n]}", COL[n], 10))
+        s.append(f'<text x="{lx - 3:.1f}" y="{ly + 2:.1f}" font-size="9" text-anchor="end" fill="#555">3</text>'
+                 f'<text x="{rx + 4:.1f}" y="{ry + 2:.1f}" font-size="9" fill="#555">1</text>')
+    # switch
+    sx = 640
+    s.append(f'<rect x="{sx - 24}" y="690" width="48" height="34" rx="5" fill="#eceff1" stroke="#455a64" stroke-width="2"/>'
+             f'<line x1="{sx}" y1="707" x2="{sx + 14}" y2="694" stroke="#455a64" stroke-width="4" stroke-linecap="round"/>')
+    for k, (dx, net) in enumerate(((-14, "3V3"), (0, "SW"), (14, "GND"))):
+        s.append(f'<circle cx="{sx + dx}" cy="732" r="3.5" fill="#b0b0b0" stroke="#555"/>')
+    s.append(f'<path d="M{sx - 14} 735 V{BUS3}" stroke="{COL["3V3"]}" stroke-width="2.5" fill="none"/>')
+    s.append(f'<path d="M{sx + 14} 735 V{BUSG}" stroke="{COL["GND"]}" stroke-width="2.5" fill="none"/>')
+    s.append(f'<path d="M{sx} 735 V826" stroke="{COL["SW"]}" stroke-width="2.5" fill="none"/>')
+    s.append(tag(sx, 834, f"SW → JST {jno['SW']}", COL["SW"], 10))
+    s.append(f'<text x="{sx}" y="684" font-size="12" text-anchor="middle" font-weight="700" fill="#d81b60">SW gạt ON–ON</text>')
+    s.append(f'<text x="{sx + 30}" y="716" font-size="9" fill="#333">về 3V3 = HÚT</text>')
+    # buses
+    s.append(f'<path d="M40 {BUS3} H{sx - 14}" stroke="{COL["3V3"]}" stroke-width="3" fill="none"/>')
+    s.append(f'<path d="M40 {BUSG} H{sx + 14}" stroke="{COL["GND"]}" stroke-width="3" fill="none"/>')
+    s.append(tag(sx + 40, BUS3 + 4, f"3V3 → JST {jno['3V3']}", COL["3V3"], 10, anchor="start"))
+    s.append(tag(sx + 40, BUSG + 9, f"GND → JST {jno['GND']}", COL["GND"], 10, anchor="start"))
+    s.append('<text x="34" y="850" font-size="10" fill="#333">Nhìn mặt sau (lưng vỏ kim loại, chân xuống): chân TRÁI = 3 → 3V3 · GIỮA = 2 → Jx · PHẢI = 1 → GND. '
+             'Đảo 1↔3 chỉ làm đảo chiều quay: app hiệu chuẩn 2 điểm tự sửa.</text>')
     # ---- fix the valve: it shares the pump MOSFET ----
     s.append('<rect x="700" y="1428" width="132" height="24" fill="#fff"/>')
     s.append(tag(702, 1446, "→ OUT− HW-517 (chung với bơm)", "#111", 11, anchor="start"))
@@ -164,10 +194,10 @@ def make_back():
     bx, by = 380.0, 230.0
     hx = lambda c: bx + (23 - c) * p     # mirrored
     hy = lambda r: by + r * p
-    s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1180" font-family="Segoe UI, Arial, sans-serif">',
-         '<rect width="2000" height="1180" fill="#fff"/>',
+    s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 1420" font-family="Segoe UI, Arial, sans-serif">',
+         '<rect width="2000" height="1420" fill="#fff"/>',
          '<text x="1000" y="48" text-anchor="middle" font-size="34" font-weight="700">MẶT SAU (mặt hàn) MẠCH 2 · đã lật gương: trái ↔ phải</text>',
-         '<text x="1000" y="80" text-anchor="middle" font-size="16" fill="#444">2 × ADS1115 trên header cái · tụ 104 · header 4P → mạch 1 · JST-XH 8P → tay master</text>']
+         '<text x="1000" y="80" text-anchor="middle" font-size="16" fill="#444">2 × ADS1115 trên header cái · tụ 104 · header 4P → 4 dây thẳng tới ESP32 · JST-XH 8P → cáp 8 sợi → tay master</text>']
     b, (X0, Y0, X1, Y1) = board(hx, hy, p, True, True)
     s.append(b)
     for r in range(18):
@@ -241,8 +271,36 @@ def make_back():
         s.append(tag(hx(c), hy(17) + 0.95 * p, n, COL[n], 11))
     for c, n in JST8.items():
         s.append(tag(hx(c), hy(17) + 0.95 * p, f"{JST_NO[c]}·{n}", COL[n], 11))
-    s.append(f'<text x="{(hx(1) + hx(4)) / 2:.1f}" y="{Y1 + 52:.1f}" font-size="14" font-weight="700" text-anchor="middle">header 4P → mạch 1</text>')
+    s.append(f'<text x="{(hx(1) + hx(4)) / 2:.1f}" y="{Y1 + 52:.1f}" font-size="14" font-weight="700" text-anchor="middle">header 4P → ESP32</text>')
     s.append(f'<text x="{(hx(7) + hx(14)) / 2:.1f}" y="{Y1 + 52:.1f}" font-size="14" font-weight="700" text-anchor="middle">JST-XH 8P → tay master</text>')
+    # where each connector pin goes (outside the board)
+    for c, g in ((1, "3V3"), (2, "GND"), (3, "G7"), (4, "G6")):
+        s.append(tag(hx(c), hy(17) + 1.62 * p, "→" + g, "#455a64", 10))
+    potof = {"J1": "CA J1", "J2": "CA J2", "J3": "CA J3", "J4": "CA J4", "J5": "CA J5", "GND": "CA ch.1", "3V3": "CA ch.3", "SW": "công tắc"}
+    for c, n in JST8.items():
+        s.append(tag(hx(c), hy(17) + 1.62 * p, potof[n], "#455a64", 9))
+    # cut line at the column-23 end
+    s.append(f'<line x1="{X0 + 3:.1f}" y1="{Y0 - 10:.1f}" x2="{X0 + 3:.1f}" y2="{Y1 + 10:.1f}" stroke="#d32f2f" stroke-width="3" stroke-dasharray="10 6"/>')
+    s.append(f'<text x="{X0 - 6:.1f}" y="{Y0 - 16:.1f}" font-size="13" font-weight="700" fill="#d32f2f">✂ cắt 1,2 mm mép này (ngoài hàng lỗ, không mất lỗ)</text>')
+    # connection table
+    TY = 1150
+    s.append(f'<text x="330" y="{TY}" font-size="18" font-weight="700">Chân nào đi đâu (CA = chiết áp; chân CA nhìn MẶT SAU, chân xuống: trái 3 · giữa 2 · phải 1)</text>')
+    rows = [("JST 1 · J4", "→ CA J4 (cổ tay), chân 2 giữa", COL["J4"]),
+            ("JST 2 · J3", "→ CA J3 (khuỷu), chân 2 giữa", COL["J3"]),
+            ("JST 3 · J2", "→ CA J2 (vai), chân 2 giữa", COL["J2"]),
+            ("JST 4 · J1", "→ CA J1 (đế), chân 2 giữa", COL["J1"]),
+            ("JST 5 · GND", "→ chân 1 (phải) cả 5 CA + chân ngoài công tắc phía NHẢ", COL["GND"]),
+            ("JST 6 · 3V3", "→ chân 3 (trái) cả 5 CA + chân ngoài công tắc phía HÚT", COL["3V3"]),
+            ("JST 7 · SW", "→ chân GIỮA công tắc gạt", COL["SW"]),
+            ("JST 8 · J5", "→ CA J5 (xoay giác), chân 2 giữa", COL["J5"])]
+    for i, (a, b, col) in enumerate(rows):
+        x = 330 if i < 4 else 1000
+        y = TY + 34 + (i % 4) * 30
+        s.append(tag(x, y, a, col, 13, anchor="start"))
+        s.append(f'<text x="{x + 120}" y="{y + 1}" font-size="14">{b}</text>')
+    y = TY + 34 + 4 * 30 + 12
+    s.append(f'<text x="330" y="{y}" font-size="14"><tspan font-weight="700">Header 4P → ESP32 (4 dây thẳng):</tspan> 3V3 → 3V3 · GND → GND · SCL → G7 · SDA → G6</text>')
+    s.append(f'<text x="330" y="{y + 24}" font-size="14"><tspan font-weight="700">Trong hộp:</tspan> hàng 17 (2 giắc) quay về phía mạch hạ áp XL4016; mép cột 0 (header 4P) quay về phía mạch 1 / ESP32; mép đã cắt sát vách.</text>')
     # a few net labels on the board
     lab = [((1, 9.5), "3V3"), ((2, 15.5), "GND"), ((3, 15.5), "SCL"), ((4, 15.5), "SDA"), ((8, 10.45), "GND rail"),
            ((12, 10.5), "3V3"), ((11, 13.5), "GND"), ((17, 14.6), "SW"), ((18, 15.6), "J5"), ((23, 10.5), "GND"),
