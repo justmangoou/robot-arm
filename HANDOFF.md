@@ -10,6 +10,7 @@
   - **ESP32 chỉ đọc ADC và gửi số đo lên app; app PC tính góc, lọc, giới hạn tốc độ và gửi `JS`/`B` như tay cầm.** Không viết vòng bắt chước trong firmware.
   - **Chép góc 1:1 cả 5 khớp, kể cả cổ tay J4** (KHÔNG tự giữ đầu hút song song khi ở chế độ master). Không có chế độ tinh chỉnh.
   - **Nút hút: bấm một lần đổi trạng thái** (hút ↔ nhả).
+  - **Cơ khí: nửa cỡ tay lớn** (Vinh chốt 14/12): L1 ≈ 57,5, L2 ≈ 60, đầu tay ≈ 58 mm. Hệ quả: run tay 1 mm ở master ≈ 2 mm ở giác → lọc/vùng chết trong app (việc 5) càng quan trọng; khâu master phải có ma sát (O-ring) để không tự rơi khi buông tay.
   - **Bắt đầu:** Vinh đặt tay master về **tư thế bắt đầu** cố định trước, rồi bật chế độ master; tay lớn đi chậm tới đúng tư thế master rồi mới bám 1:1.
 - **J5 đổi sang MG90S 180° (servo thường, biết góc)** thay cho MG90S 360°. Lý do: mức khó cần góc ±3,9° (tam giác), ±4,8° (vuông); servo 360° không biết góc. 180° đủ cho mọi vật.
 - **Một người làm cả firmware lẫn app: Vinh.** Chỉ có **một** tay máy, dùng chung với Tuấn.
@@ -300,6 +301,7 @@ Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thậ
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-14 — head (Claude desktop) — tay master làm nửa cỡ tay lớn
 - 2026-12-14 — head (Claude desktop) — Vinh duyệt sửa B1, B2: ghi việc 3
 - 2026-12-14 — head (Claude desktop) — chốt với Vinh: master là điều khiển chính, Xbox dự phòng không đổi; app tính góc; chép 1:1 cả J4; nút hút bấm đổi trạng thái; J5 đổi sang 180°. Ghi việc 2, 4, 5
 - 2026-12-14 — head (Claude desktop) — đưa context toàn dự án vào `docs/context/`, lập CONTEXT_INDEX (13 mâu thuẫn, 2 lỗi + 4 rủi ro code); ghi phần cứng master đã chốt (ADS1115)
