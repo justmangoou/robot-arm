@@ -1,0 +1,62 @@
+# CONTEXT_INDEX: mục lục mọi nguồn thông tin của dự án tay máy
+
+> Head agent (Claude Code desktop, thư mục `D:\Robot arm`) lập ngày 14/12/2026.
+> Mỗi dòng: file · ai viết · nội dung chính · ngày. Khi có file mới, thêm dòng ở đây trước khi làm tiếp.
+> Bảng mâu thuẫn ở cuối file: **chưa chốt** thì mọi agent phải hỏi Hai (Vinh), không tự chọn.
+
+## 1. File trong `D:\Robot arm` (máy này)
+
+| File | Ai viết | Nội dung chính | Ngày |
+|---|---|---|---|
+| `Tổng/PROJECT_CONTEXT_ROBOT_ARM.md` | Claude claude.ai (tổng hợp) | Toàn dự án: cơ khí, kích thước, mô-men, đầu hút, điện (cũ hơn file mạch), tay chủ bản ESP-NOW, gripper mới, kế hoạch đến 23/12, phân công | 14/12 sáng |
+| `Tổng/robot_arm_context.zip` → `PROJECT_CONTEXT_ROBOT_ARM.md` | như trên | **Giống hệt** file ở trên | 14/12 |
+| `Tổng/robot_arm_context.zip` → `BRIEF_BAO_CAO_TINH_TOAN.md` | Claude claude.ai | Brief cho bạn viết báo cáo: số liệu, công thức mô-men, giác hút, động học, chống lật, đai; các chỗ [HỎI HAI] | 14/12 |
+| `Tổng/robot_arm_context.zip` → `PROMPT_CLAUDE_CODE.txt` | Claude claude.ai | Prompt khởi động Claude Code: đọc hết, CONTEXT_INDEX, bảng mâu thuẫn, CLAUDE.md; việc 1 = firmware **ESP-NOW** (đã cũ) | 14/12 sáng |
+| `Tổng/robot_arm_context.zip` → `images/01…28` | Hai + Claude | 28 ảnh: tay thật, CAD, đầu hút, test hút, mạch đục lỗ, linh kiện, sơ đồ v4 **cũ** | 14/12 |
+| `sơ đồ nối dây/MACH_DIEN_NOI_CHAN.md` | Claude claude.ai (agent mạch) | **Nguồn chuẩn về nối chân.** Bảng chân ESP32, net nguồn, quy tắc an toàn, tay chủ **2 × ADS1115 trên GPIO6/7** (đã chốt, bỏ ESP-NOW) | 14/12 chiều |
+| `sơ đồ nối dây/MACH_DIEN_context.zip` → `MACH_DIEN_NOI_CHAN.md` | như trên | **Giống hệt** file ở trên | 14/12 |
+| `sơ đồ nối dây/MACH_DIEN_context.zip` → `PROMPT_CLAUDE_CODE.md` | Claude claude.ai | Prompt khởi động: bảng nguồn chuẩn theo chủ đề, `docs/TRANG_THAI.md` 16 mục, đề xuất firmware 1 ESP32 | 14/12 chiều |
+| `…/hinh/01_so_do_noi_chan.png` | agent mạch | Sơ đồ nối chân hiện tại (6,0 V, không cầu chì, J5 = G10, EN = GND) | 14/12 |
+| `…/hinh/02_tuong_lai_tay_master_ADS1115.png` | agent mạch | Tay master 5 chiết áp + nút qua 2 × ADS1115 (0x48, 0x49), cáp 4 sợi; có công tắc hành trình J1 **tùy chọn ở G8** | 14/12 |
+| `Đề bài/DE_BAI_GAP_VAT.md` | Claude claude.ai | Đề bài: 5 vật, 2 khay, 2 mức (2 mm / 1 mm mỗi bên), tọa độ lỗ (tham số), độ cao, góc xoay cho phép | 14/12 |
+
+## 2. Repo GitHub `justmangoou/robot-arm` (nhánh `main`, commit mới nhất `54258c4`, 14/12)
+
+| File | Ai viết | Nội dung chính |
+|---|---|---|
+| `CLAUDE.md` | Vinh + Claude Code | Quy trình 2 vai: **head** (không sửa code) ↔ **coder**; bộ nhớ chung là `HANDOFF.md` |
+| `HANDOFF.md` | Claude Code coder | Quyết định mục 0, phần cứng, cấu trúc code, lệnh serial, nút tay cầm, việc mở, 10 câu hỏi về tay master (mục 7) |
+| `README.md` | coder | Chân, nguồn (**12 V 15 A, buck 5,5 V**), lệnh serial (tiếng Anh) |
+| `include/`, `src/`, `lib/arm-math/` | Tuấn + Vinh/Claude | Firmware PlatformIO: servo ramp + stream `JS`, đế open-loop nhớ góc trong flash, J5 servo **360°** lệnh `R`, bơm `U1/U0` |
+| `tools/armapp/*` | Vinh/Claude | App PC PySide6: tay cầm Xbox → IK → lệnh serial 50 Hz; dạy-và-phát-lại gắp đặt (`autopick.py`) |
+| `settings.json` | app (Vinh) | Hiệu chỉnh tay thật: upright, trim cổ tay, L4 = 114,5, 1 điểm gắp/đặt mẫu cho trụ |
+| `schematics/wiring.png`, `schematics/board/*` | KiCad 28/11 | **Cũ**: AS5600, cầu chì 10 A, 5,5 V, EN = GPIO10, J5 = GPIO4 |
+
+## 3. Mâu thuẫn (CHƯA CHỐT: hỏi Hai/Vinh)
+
+| # | Vấn đề | Nguồn A nói | Nguồn B nói | Head đề xuất |
+|---|---|---|---|---|
+| M1 | Servo J5 | Context, đề bài: MG90S thường, xoay đúng góc θ5 (±3,9° tam giác) | Repo: **MG90S 360°** quay liên tục, chỉ lệnh tốc độ `R`, không biết góc | Thay MG90S 180° (đã có sẵn dòng cấu hình); 180° đủ cho mọi vật |
+| M2 | Tay master đọc ở đâu | PROJECT_CONTEXT: ESP32 thứ 2 + ESP-NOW | MACH_DIEN (mới nhất): 2 × ADS1115 trên GPIO6/7; HANDOFF: board riêng → PC → app | Giữ ADS1115 trên GPIO6/7; ESP32 gửi số đo lên app, app tính góc và gửi `JS` như tay cầm |
+| M3 | Cách điều khiển chính khi thi | Context: tay chủ chính, Xbox dự phòng | HANDOFF: Xbox chính, master là bước tiếp theo | Hỏi |
+| M4 | Điện áp servo | Context, MACH_DIEN: XL4016 = 6,0 V | Repo README, KiCad: 5,5 V | Đo thực tế rồi ghi 1 số |
+| M5 | Nguồn, cầu chì | 12 V 10 A, không cầu chì | README/KiCad: 12 V 15 A, cầu chì 10 A | Đọc nhãn nguồn |
+| M6 | Gốc J1 khi bật | Context: vị trí lúc bật = 0 (căn vạch dấu) | Firmware: **nhớ góc trong flash**, bật lại đi tiếp từ góc cũ; `Z` đặt 0 | Với master 1:1: căn vạch dấu + `Z` mỗi lần bật |
+| M7 | Diode | MACH_DIEN: diode bơm đã hàn | HANDOFF: "dây van và diode bảo vệ" chưa xong; KiCad có diode cho cả van | Hỏi: van đã có diode chưa |
+| M8 | Tụ C2 | 1000 µF 16 V | KiCad: 2200 µF | Nhỏ, ghi đúng cái đang hàn |
+| M9 | Công cụ nạp | Prompt: arduino-cli | Repo: PlatformIO (pioarduino). Máy này chưa có cả hai | Dùng PlatformIO như repo |
+| M10 | Công tắc hành trình J1 | Context/MACH_DIEN: không homing | Hình 02: công tắc tùy chọn ở **G8** (chân strapping + LED) | Bỏ, hoặc chọn chân khác |
+| M11 | Servo MG90S đã cháy | Context: chưa rõ đã thay | HANDOFF: cổ tay đã thay con mới | Hỏi J5 đã thay chưa (và thay loại nào) |
+| M12 | L4 | ≈ 115 | 114,5 (app) | Dùng 114,5 (đo trong app) |
+| M13 | Tuấn | Context: nhóm 3 người, bạn thứ 3 code tiếp | HANDOFF: "tay máy dùng chung với Tuấn" (chủ repo) | Hỏi Tuấn là ai |
+
+## 4. Lỗi code đã xác nhận (review 14/12, chưa sửa)
+
+| # | Chỗ | Lỗi | Hậu quả |
+|---|---|---|---|
+| B1 | `src/servo_joints.cpp:338-341` | Dừng trong chế độ stream `JS` không gọi `arrived()` → góc không lưu flash | Bật lại, servo nhảy về góc cũ ở tốc độ tối đa |
+| B2 | `src/console.cpp:132` (và `SETHOME` ~172) | `DB 1.5` bị hiểu là servo 1, giá trị 0,5 | Chỉ khi gõ tay; app không bị |
+| R1 | `servo_joints.cpp` lưu NVS | Ghi flash làm khựng `stepper.run()` vài–vài chục ms | Đế khựng, có thể mất bước |
+| R2 | `main_window.py:1878` | Nút jog gửi `B ±175`, chờ lệnh dừng khi nhả | App treo/rút USB → đế chạy tới giới hạn |
+| R3 | `link.py:47` | Không có `write_timeout`, gửi trên luồng giao diện | Board treo → app treo, cả nút DỪNG |
+| R4 | GPIO20/21 = UART0 | Lúc reset DIR nhấp nháy, STEP lơ lửng, TMC luôn bật | Đế có thể giật khi reset; nên thêm điện trở kéo xuống STEP |

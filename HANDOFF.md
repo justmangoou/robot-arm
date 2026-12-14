@@ -14,6 +14,8 @@
 - **Tay máy master (mimic):** đo góc khớp bằng **chiết áp (biến trở xoay)**, thêm **một nút bấm** để hút/nhả. Các chi tiết khác chưa chốt (xem mục 7).
 - **Bản điều khiển trình duyệt** (`arm_control.html`, `arm_bridge.py`) đã xóa; chỉ dùng app Python.
 - **Không cần giả lập/test** trong repo lúc này.
+- **Context toàn dự án** (cơ khí, mạch, đề bài, brief báo cáo, ảnh) nằm ở `docs/context/`. Mục lục + bảng mâu thuẫn + lỗi code đã review: `docs/context/CONTEXT_INDEX.md`. Nguồn chuẩn theo chủ đề: nối chân → `MACH_DIEN_NOI_CHAN.md`; cơ khí/kế hoạch → `PROJECT_CONTEXT_ROBOT_ARM.md`; vật/khay → `DE_BAI_GAP_VAT.md`; báo cáo → `BRIEF_BAO_CAO_TINH_TOAN.md`. Chỗ context khác code: **code + mục 0 này đúng hơn**, trừ các mục ghi "CHƯA CHỐT" trong CONTEXT_INDEX mục 3 (hỏi Vinh).
+- **Phần cứng tay master đã chốt trong `MACH_DIEN_NOI_CHAN.md` mục 6:** 2 × ADS1115 (0x48, 0x49) trên I2C GPIO6 (SDA) / GPIO7 (SCL) của chính ESP32 này, cáp 4 sợi. Không dùng ESP32 thứ hai, không ESP-NOW. Câu 2 ở mục 7 vì vậy đã có lời đáp về phần cứng; còn lại là đọc trong firmware hay app tính (chưa chốt).
 
 ## 1. Repo và GitHub
 
@@ -191,7 +193,8 @@ python tools/arm_app.py           # app
 | # | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 1 | Xoay đế đúng 1/5 vòng (72°) | **tạm hoãn**, Vinh chưa quyết | Toán đã đúng: 1600 bước; `B 72` dùng được ngay |
-| 2 | Tay máy master để mimic: chiết áp + 1 nút hút/nhả | cần head chốt với Vinh | Xem câu hỏi bên dưới |
+| 2 | Tay máy master để mimic: chiết áp + 1 nút hút/nhả | cần head chốt với Vinh | Xem câu hỏi bên dưới. Phần cứng: 2 × ADS1115 trên GPIO6/7 (xem mục 0) |
+| 3 | Sửa lỗi review 14/12 (`CONTEXT_INDEX.md` mục 4: B1 không lưu góc sau stream `JS`; B2 `DB`/`SETHOME` đọc `1.5` thành n=1) | **chờ Vinh duyệt**, chưa làm | Coder không làm tới khi head ghi lại thành việc đủ chi tiết |
 
 **Câu hỏi head cần chốt với Vinh cho việc 2 (tay master):**
 
@@ -207,6 +210,8 @@ python tools/arm_app.py           # app
 10. Hạn chót: master cần chạy được trước buổi thi 5 phút, hay đó là bước sau?
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+
+- 2026-12-14 — head (Claude desktop) — đưa context toàn dự án vào `docs/context/`, lập CONTEXT_INDEX (13 mâu thuẫn, 2 lỗi + 4 rủi ro code); ghi phần cứng master đã chốt (ADS1115)
 
 - 2026-12-14 — coder — ghi: 72° tạm hoãn; master dùng chiết áp + 1 nút; danh sách câu hỏi cho head
 - 2026-12-14 — coder — chốt quyết định mục 0, cổ tay app 90/150, xóa bản trình duyệt, thêm HANDOFF/CLAUDE.md
