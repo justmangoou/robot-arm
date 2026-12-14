@@ -200,11 +200,27 @@ python tools/arm_app.py           # app
 |---|---|---|---|
 | 1 | Xoay đế đúng 1/5 vòng (72°) | **tạm hoãn**, Vinh chưa quyết | Toán đã đúng: 1600 bước; `B 72` dùng được ngay |
 | 2 | Firmware đọc tay master (ADS1115 → dòng `A`) | **sẵn sàng cho coder** | Chi tiết bên dưới. Làm TRƯỚC: thử được với ADS1115 + 1 chiết áp trên breadboard, chưa cần tay master |
-| 3 | Sửa lỗi review 14/12 (`docs/context/CONTEXT_INDEX.md` mục 4: B1 không lưu góc sau stream `JS`; B2 `DB`/`SETHOME` đọc `1.5` thành n=1) | **chờ Vinh duyệt**, chưa làm | Coder không làm tới khi head ghi lại thành việc đủ chi tiết |
+| 3 | Sửa 2 lỗi review 14/12 (B1, B2) | **sẵn sàng cho coder** (Vinh duyệt 14/12) | Chi tiết bên dưới. Nhỏ, làm đầu tiên hoặc gộp với việc 2 (commit riêng) |
 | 4 | J5 đổi sang servo 180° (firmware + app) | **sẵn sàng cho coder**; nạp thử khi Vinh đã thay servo | Chi tiết bên dưới |
 | 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, nút hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
 
-Thứ tự: **2 → 4 → 5**. Hạn: master phải chạy trên tay thật trước **~18/12** để Vinh còn tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
+Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thật trước **~18/12** để Vinh còn tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
+
+### Việc 3: sửa 2 lỗi firmware (review 14/12)
+
+**B1 — servo không lưu góc sau khi dừng từ stream `JS`** (`src/servo_joints.cpp:338-341`, cùng `:315`).
+- Hiện tại: khi đang chạy ≥ ~45 °/s mà stream dừng, nhánh "stopping: never pass the last target" đặt `joint.angle = target`, `vel = 0` nhưng **không gọi `arrived(n)`**. Lần `ramp()` sau thoát sớm ở dòng 315 (angle == target, vel == 0) nên nhánh dòng 329-333 (có `arrived`) không bao giờ chạy → góc không ghi flash → tắt/bật lại, servo nhảy về góc cũ ở tốc độ tối đa.
+- Sửa: khi kẹp về đích ở nhánh dòng 338-341 thì cũng gọi `arrived(n)` (giống nhánh 329-333). Kiểm tra nhánh không-stream (dòng 349 trở đi) không có trường hợp tương tự.
+- Không đổi gì khác của profile chuyển động.
+
+**B2 — lệnh gõ tay đọc số thập phân thành số khớp** (`src/console.cpp:132` `DB`, `:172` `SETHOME`/`SETREACH`).
+- Hiện tại: `"%d %f"` đọc `DB 1.5` thành n = 1, d = 0,5 (lẽ ra là "mọi servo = 1,5"); `SETHOME 1.5` đặt home khớp 1 = 0,5°. App không bị vì luôn gửi `DB n v`.
+- Sửa: số khớp chỉ được nhận khi token đầu là số nguyên thật (sau nó là khoảng trắng, không có `.`), ví dụ dùng `%d%n` rồi kiểm tra ký tự tiếp theo là `' '`. Dùng chung một hàm trợ giúp cho `DB`, `SETHOME`, `SETREACH` (và `OFF`, `LIM` cho thống nhất).
+
+**Xong khi:**
+1. `pio run` biên dịch không lỗi.
+2. Console: `DB 1.5` → mọi servo deadband 1,5; `DB 1 0.5` → chỉ S1 = 0,5; `SETHOME 1.5` → báo lệnh sai, không đổi gì; `SETHOME 1 80` vẫn chạy như cũ. In `DB` để xem lại.
+3. Trên tay thật: lái vai bằng tay cầm nhanh rồi thả cần, chờ 2 s, rút USB cắm lại, gõ `S0 <góc vừa dừng>` (xem bằng `P` trước khi rút) → vai không giật.
 
 ### Việc 2: firmware đọc tay master
 
@@ -284,6 +300,7 @@ Thứ tự: **2 → 4 → 5**. Hạn: master phải chạy trên tay thật trư
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-14 — head (Claude desktop) — Vinh duyệt sửa B1, B2: ghi việc 3
 - 2026-12-14 — head (Claude desktop) — chốt với Vinh: master là điều khiển chính, Xbox dự phòng không đổi; app tính góc; chép 1:1 cả J4; nút hút bấm đổi trạng thái; J5 đổi sang 180°. Ghi việc 2, 4, 5
 - 2026-12-14 — head (Claude desktop) — đưa context toàn dự án vào `docs/context/`, lập CONTEXT_INDEX (13 mâu thuẫn, 2 lỗi + 4 rủi ro code); ghi phần cứng master đã chốt (ADS1115)
 
