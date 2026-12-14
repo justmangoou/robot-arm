@@ -302,6 +302,7 @@ Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thậ
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-14 — head (Claude desktop) — Fusion (CHƯA Save, Vinh tự lưu): file `hop` thêm component `Mach 2 ADS1115 (tay master)` (mạch 45×55 tại x 98–143, z 60–115, cột M3 lỗ insert Ø4,4, không va chạm, cách hạ áp 1,5 mm); FULL ASSEMBLE thêm `Tay mimic (nua co)` tại z = 250 (L1 57,5 / L2 60 / đầu tay 58, 5 chiết áp WH148 ướm, công tắc, 5 khớp revolute, đế grounded, không va chạm)
 - 2026-12-14 — head (Claude desktop) — đổi nút hút sang công tắc gạt 3 chân; 2 ADS trên mạch 2 trong hộp, cáp 8 sợi; sơ đồ hinh/03; J5 MG90S 180° đã mua; diode van đã xong
 - 2026-12-14 — head (Claude desktop) — tay master làm nửa cỡ tay lớn
 - 2026-12-14 — head (Claude desktop) — Vinh duyệt sửa B1, B2: ghi việc 3
