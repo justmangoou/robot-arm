@@ -49,6 +49,7 @@
 | M11 | Servo MG90S đã cháy | Context: chưa rõ đã thay | HANDOFF: cổ tay đã thay con mới | **14/12: đã mua MG90S 180° cho J5** |
 | M12 | L4 (trục J4 → miệng giác) | Context ≈ 115; **Vinh 14/12: adapter thay nhanh làm gripper dài thêm 12 mm** → 103,5 + 12 = 115,5 | App/settings: 114,5 (“dài thêm 11 mm”) | Đo lại trên tay thật rồi sửa ô L4 trong app; mỗi gripper một L4 riêng (chỉ ảnh hưởng chế độ Xbox/autopick và tính mô-men J4, không ảnh hưởng chép góc 1:1) |
 | M13 | Tuấn | Context: nhóm 3 người, bạn thứ 3 code tiếp | HANDOFF: "tay máy dùng chung với Tuấn" (chủ repo) | Hỏi Tuấn là ai |
+| M14 | Sơ đồ gộp (agent claude.ai, ảnh Vinh gửi 14/12) | Van thường thông, cần MOSFET riêng; ADS trong đế master, cáp 4 sợi, nút + 10 kΩ | Đã chốt: van song song bơm trên 1 MOSFET; **ADS trong hộp (mạch 2), cáp 8 sợi**, công tắc 3 chân | **ĐÃ CHỐT 14/12** theo cột bên phải; sơ đồ đúng: `hinh/03_mach_tay_master_v2.png` |
 
 ## 4. Lỗi code đã xác nhận (review 14/12, chưa sửa)
 
