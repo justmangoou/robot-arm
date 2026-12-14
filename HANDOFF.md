@@ -302,6 +302,7 @@ Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thậ
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-14 — head (Claude desktop) — tay mimic v3 = tay lớn thu 1:2, 6 part (De, Joint 1–5), chiết áp bắt kiểu v2cd; rãnh trục song song hàng chân ở giữa hành trình (Vinh xác nhận). Tầm khớp như tay lớn: J2 −90…+70°, J3 ±90°, J4 −30…+90°. FULL ASSEMBLE chưa Save
 - 2026-12-14 — head (Claude desktop) — tay mimic v2 làm lại theo cách bắt chiết áp của v2cd (gân khóa rãnh trục, rãnh vấu, ống ren làm ổ), không cắt trục; bo cạnh, vỏ tròn che chiết áp. Đã kiểm: không va chạm, 5 khớp lắp/tháo theo trục được, J2/J3 ±90°, J4 −55°…+120°. FULL ASSEMBLE chưa Save
 - 2026-12-14 — head (Claude desktop) — thiết kế lại tay mimic v2 trong Fusion FULL ASSEMBLE (chưa Save): khớp đỡ 2 bên, công tắc trên đế, đế nặng. Trục chiết áp cắt còn 15,5 mm. Tầm khớp kiểm bằng hình học: J2, J3 ±90°, J4 −55°…+120°
 - 2026-12-14 — head (Claude desktop) — mạch 2 theo bản Vinh vẽ (hinh/05, 06 v3: board 5×7 dọc, không tụ); dựng lại trong Fusion `hop` (chưa Save). Kênh ADS không đổi: #1 A3 J1 · A2 J2 · A1 J3 · A0 J4; #2 A3 J5 · A2 công tắc
