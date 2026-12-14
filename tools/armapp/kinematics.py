@@ -1,7 +1,6 @@
 """Arm geometry and inverse kinematics (side view: x forward, z up, mm).
 
-A port of the maths in arm_control.html, kept numerically the same so both front ends move the
-arm identically. Joint angles here are "tilts": degrees away from the upright pose, positive
+Joint angles here are "tilts": degrees away from the upright pose, positive
 leaning the arm forward (towards +x). Servo angles are converted with Calib.
 """
 from __future__ import annotations

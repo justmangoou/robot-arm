@@ -53,7 +53,7 @@ class Link(QObject):
                         continue
                     except (serial.SerialException, OSError) as e:
                         busy = "denied" in str(e).lower() or "PermissionError" in repr(e)
-                        reason = (f"{name} đang bị chương trình khác giữ (arm_bridge.py, Serial Monitor?)"
+                        reason = (f"{name} đang bị chương trình khác giữ (Serial Monitor, app khác?)"
                                   if busy else f"Không mở được {name}")
                 if reason != last_reason:
                     self.port.emit("", reason)

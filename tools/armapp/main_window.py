@@ -1,5 +1,5 @@
-"""Robot arm control window (PySide6): the same controls as tools/arm_control.html plus an Xbox
-controller. Talks to the board directly over USB serial (no bridge needed)."""
+"""Robot arm control window (PySide6) with Xbox controller support.
+Talks to the board directly over USB serial (no bridge needed)."""
 from __future__ import annotations
 
 import math
@@ -63,7 +63,7 @@ PAD_TRIM_SPEED = 2.0    # deg/s: D-pad up/down held turns the tool to calibrate 
 PAD_TRIM_TAP = 0.1      # deg: one tap of D-pad up/down
 PAD_TRIM_REPEAT = 0.3   # s: held this long, the tool keeps turning at PAD_TRIM_SPEED
 # The board's servo limits (include/config.h, kServoCfg): max speed deg/s, acceleration deg/s^2
-SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (120.0, 300.0)}
+SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0)}  # = config.h
 SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leaving room to correct
 
 RE = {

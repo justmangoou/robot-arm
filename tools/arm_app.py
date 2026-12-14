@@ -3,7 +3,7 @@
 Run:  python tools/arm_app.py            (VS Code task "Arm app")
       python tools/arm_app.py --port COM4
 Needs: pip install pyside6 numpy pyserial
-Only one program can hold the serial port: close arm_bridge.py / the Serial Monitor first, and
+Only one program can hold the serial port: close the Serial Monitor first, and
 close this app before `pio run -t upload`.
 """
 import os
