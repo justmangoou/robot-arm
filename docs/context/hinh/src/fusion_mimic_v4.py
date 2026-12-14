@@ -17,6 +17,8 @@ OLD = ('Tay mimic (nua co):1', 'Tay mimic v2 (nua co):1', 'Tay mimic (ban thu 1-
 PLACE = (0.0, -8.5, 250.0)
 SHAFT = 20.0
 J2, J3, J4 = 51.0, 111.0, 171.0
+# joint limits (deg), 3 deg inside the big arm's measured hard stops (CAD: J2 -128/+71, J3 +-110, J4 -29/none)
+LIM = {'J2': (-125, 68), 'J3': (-107, 107), 'J4': (-26, 150)}
 ZG = 11.0                     # J5 axis offset (+Z) so the wrist stays on its own side of L2
 tb = adsk.fusion.TemporaryBRepManager.get()
 DIFF = adsk.fusion.BooleanTypes.DifferenceBooleanType
@@ -128,27 +130,46 @@ def pot_body(face, a, t, th=3.0):
     return b
 
 
+def stop_pin(jy, n_rest, lim, R, rp, rho, z0, z1):
+    """Pin on the lower part that the moving link's side (outward normal n_rest at rest, hub radius R) meets
+    exactly when the joint reaches lim degrees."""
+    n_c = n_rest + lim
+    b = math.radians(n_c - math.copysign(math.degrees(math.acos((R + rp) / rho)), lim))
+    return cz(rho * math.cos(b), jy + rho * math.sin(b), z0, z1, rp)
+
+
 def model():
     pr = {}
     # ---- base: disc D90 + switch box at -X, hollow from below --------------------------------------------------
     de = u(cy(0, 0, 0, 12, 45), cy(0, 0, 12, 19.5, 13), box(-78, -35, 0, 22, -21, 21))
     d(de, cy(0, 0, -0.1, 8, 37), box(-75, -36, -0.1, 19, -18, 18),           # cavity: weights + wires
       box(-19, -7, -0.1, 11, -7, 7),                                         # J1 lugs (pot goes in from below)
-      box(-72.5, -53.5, 18.9, 22.1, -6.5, 6.5),                              # KCD1 rocker cut-out 19 x 13
+      box(-38, -7, 7, 11, -6, 6),                                            # J1 wire channel along the ceiling to the box
+      box(-72.65, -53.35, 18.9, 22.1, -6.65, 6.65),                          # switch cut-out 19.3 x 13.3
       cy(-44, 0, 18.9, 22.1, 5),                                             # cable from the arm comes in here
       box(-78.1, -74.9, 4.5, 11.5, -12, 12),                                 # JST-XH 8P window (back)
       box(38, 45.1, 11.4, 12.1, -0.6, 0.6),                                  # J1 zero mark (+X)
       *[cy(41 * math.cos(math.radians(a)), 41 * math.sin(math.radians(a)), -0.1, 1, 4.2) for a in (45, 135, 225, 315)])
     pr['De'] = de
     # ---- shoulder: turntable + neck + column to the J2 hub (all on the -Z side above y 38) ----------------------
-    sh = u(cy(0, 0, 20, 26, 18), cy(0, 0, 26, 38, 9), hull((0, 33), 13, (0, J2), 12.5, -11, -0.5))
-    d(sh, box(14, 18.1, 25.4, 26.1, -0.6, 0.6))                                # zero mark on the turntable (+X)
+    sh = u(cy(0, 0, 20, 26, 16.5), cy(0, 0, 26, 37.6, 6.5), hull((0, 33), 13, (0, J2), 12.5, -11, -0.5))
+    d(sh, box(12.5, 16.6, 25.4, 26.1, -0.6, 0.6))                                # zero mark on the turntable (+X)
+    u(sh, stop_pin(J2, 180, LIM['J2'][1] - 3, 12.5, 2.5, 16, -0.6, 6))             # J2 stop, leaning back
     pr['Joint 1'] = sh
     # ---- L1: J2 -> J3, +Z side; boss around the J3 pot, cover over the J2 shaft --------------------------------
-    pr['Joint 2'] = u(hull((0, J2), 12.5, (0, J3), 11, 0.3, 10), cz(0, J3, 0.3, 12.5, 11), cz(0, J2, 8, 17.5, 7))
-    # ---- L2: J3 -> J4, -Z side; shaft covers at both ends; stop pin for J4 at -55 deg ---------------------------
+    pr['Joint 2'] = u(hull((0, J2), 12.5, (0, J3), 11, 0.3, 10), cz(0, J3, 0.3, 12.5, 11), cz(0, J2, 8, 17.5, 7),
+                      cz(0, J3 - 15, -6, 0.4, 15 * math.sin(math.radians(LIM['J3'][1] - 2)) - 10.5))   # J3 stop (both ways)
+    # L1 sweeps over the J1 neck when leaning forward: carve that path (neck + 0.5 mm) out of L1's hub end
+    ang = 0
+    while ang <= -LIM['J2'][0]:
+        m = adsk.core.Matrix3D.create()
+        m.setToRotation(math.radians(ang), V(0, 0, 1), P(0, J2, 0))
+        e = cy(0, 0, 25, 38.1, 7.0); tb.transform(e, m)
+        d(pr['Joint 2'], e)
+        ang += 2
+    # ---- L2: J3 -> J4, -Z side; shaft covers at both ends; stop pin for J4 pitching down ------------------------
     pr['Joint 3'] = u(hull((0, J3), 10.5, (0, J4), 10.5, -10, -0.3), cz(0, J3, -17.5, -9, 7),
-                      cz(0, J4, -17.5, -9, 7), cz(-5.5, J4 - 14.0, -0.5, 8, 2.5))
+                      cz(0, J4, -17.5, -9, 7), stop_pin(J4, -90, LIM['J4'][0] + 2, 10.5, 2.5, 15, -0.4, 6))
     # ---- wrist: J4 hub + plate + J5 housing (axis X at y J4, z ZG) ---------------------------------------------
     pr['Joint 4'] = u(hull((0, J4), 10.5, (18, J4), 10, 0.5, 12.5), cx(J4, ZG, 12, 30, 10.5))
     # ---- J5 grip: D18 x 30, knurled, pointer ridge on top ------------------------------------------------------
@@ -179,9 +200,22 @@ def model():
     # J5 pot drops into the housing from the top (+Y), lugs up; tab slot below opens into the U-slot
     d(pr['Joint 4'], box(19.4, 27, J4, J4 + 15, ZG - 8.9, ZG + 8.9), box(26.9, 30.1, J4, J4 + 15, ZG - 3.75, ZG + 3.75),
       box(26.9, 30.1, J4 - 8.9, J4, ZG - 1.5, ZG + 1.5))
-    ghosts = {'De': [('Cong tac KCD1 ON-ON (uom)', u(box(-72.25, -53.75, 7, 22, -6, 6), box(-73.5, -52.5, 22, 24, -7.5, 7.5),
-                                                     box(-70, -56, 24, 28, -4.5, 4.5))),
-                     ('Giac JST-XH 8P (uom)', box(-77, -71, 5, 11, -11.25, 11.25))]}
+    # wire room: 3 mm around the lugs, cut from the holder and from everything the lugs sweep past in the joint's range
+    for tag, holder, other, jy, lo, hi in (('J2', 'Joint 1', 'Joint 2', J2, -LIM['J2'][1], -LIM['J2'][0]),
+                                           ('J3', 'Joint 2', 'Joint 3', J3, -LIM['J3'][1], -LIM['J3'][0]),
+                                           ('J4', 'Joint 4', 'Joint 3', J4, LIM['J4'][0], LIM['J4'][1])):
+        face, a, t = [(p[3], p[4], p[5]) for p in POTS if p[0] == tag][0]
+        env = lambda: obox(add(add(face, t, 13), a, -6.5), t, cross(a, t), 14, 18, 7)
+        d(pr[holder], env())
+        ang = lo
+        while ang <= hi:
+            m = adsk.core.Matrix3D.create()
+            m.setToRotation(math.radians(ang), V(0, 0, 1), P(0, jy, 0))
+            e = env(); tb.transform(e, m)
+            if e.boundingBox.intersects(pr[other].boundingBox):
+                d(pr[other], e)
+            ang += 3
+    ghosts = {'De': [('Giac JST-XH 8P (uom)', box(-77, -71, 5, 11, -11.25, 11.25))]}
     return pr, pots, ghosts
 
 
@@ -412,3 +446,23 @@ def assembly():
             v, n = _hit([pn], host, m)
             res2.append('%d:%s' % (s, 'ok' if not n else '%.0f %s' % (v, sorted(n)[:1])))
         print('%s: hub off %s | pot out %s' % (tag, ' '.join(res), ' '.join(res2)))
+
+
+def limits(step=1, span=150):
+    """First contact angle of each pitch joint in both directions (shafts left out), 1 deg steps."""
+    des, top, comps = _comps()
+    for k, jy in ((2, J2), (3, J3), (4, J4)):
+        lower = _stripped(comps, ORDER[:k])
+        upper = _stripped(comps, ORDER[k:])
+        out = []
+        for sgn in (-1, 1):
+            hit_at = None
+            for i in range(1, span + 1):
+                m = adsk.core.Matrix3D.create()
+                m.setToRotation(math.radians(sgn * i * step), V(0, 0, 1), P(PLACE[0], PLACE[1] + jy, PLACE[2]))
+                v, n = _hit(upper, lower, m)
+                if v > 0.5:
+                    hit_at = (sgn * i * step, sorted(n)[:2])
+                    break
+            out.append(str(hit_at))
+        print('J%d' % k, ' | '.join(out))
