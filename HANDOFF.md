@@ -9,7 +9,7 @@
   - Phần cứng: 5 chiết áp WH148 B10K (J1–J5) + 1 nút, qua 2 × ADS1115 trên GPIO6/7 (xem mục 0 dòng dưới, `docs/context/MACH_DIEN_NOI_CHAN.md` mục 6).
   - **ESP32 chỉ đọc ADC và gửi số đo lên app; app PC tính góc, lọc, giới hạn tốc độ và gửi `JS`/`B` như tay cầm.** Không viết vòng bắt chước trong firmware.
   - **Chép góc 1:1 cả 5 khớp, kể cả cổ tay J4** (KHÔNG tự giữ đầu hút song song khi ở chế độ master). Không có chế độ tinh chỉnh.
-  - **Nút hút: bấm một lần đổi trạng thái** (hút ↔ nhả).
+  - **Hút/nhả bằng CÔNG TẮC GẠT 3 CHÂN** (đổi 14/12, thay nút nhấn): vị trí công tắc = trạng thái (phía 3V3 = hút, phía GND = nhả). Không cần điện trở kéo lên.
   - **Cơ khí: nửa cỡ tay lớn** (Vinh chốt 14/12): L1 ≈ 57,5, L2 ≈ 60, đầu tay ≈ 58 mm. Hệ quả: run tay 1 mm ở master ≈ 2 mm ở giác → lọc/vùng chết trong app (việc 5) càng quan trọng; khâu master phải có ma sát (O-ring) để không tự rơi khi buông tay.
   - **Bắt đầu:** Vinh đặt tay master về **tư thế bắt đầu** cố định trước, rồi bật chế độ master; tay lớn đi chậm tới đúng tư thế master rồi mới bám 1:1.
 - **J5 đổi sang MG90S 180° (servo thường, biết góc)** thay cho MG90S 360°. Lý do: mức khó cần góc ±3,9° (tam giác), ±4,8° (vuông); servo 360° không biết góc. 180° đủ cho mọi vật.
@@ -22,7 +22,7 @@
 - **Bản điều khiển trình duyệt** (`arm_control.html`, `arm_bridge.py`) đã xóa; chỉ dùng app Python.
 - **Không cần giả lập/test** trong repo lúc này.
 - **Context toàn dự án** (cơ khí, mạch, đề bài, brief báo cáo, ảnh) nằm ở `docs/context/`. Mục lục + bảng mâu thuẫn + lỗi code đã review: `docs/context/CONTEXT_INDEX.md`. Nguồn chuẩn theo chủ đề: nối chân → `MACH_DIEN_NOI_CHAN.md`; cơ khí/kế hoạch → `PROJECT_CONTEXT_ROBOT_ARM.md`; vật/khay → `DE_BAI_GAP_VAT.md`; báo cáo → `BRIEF_BAO_CAO_TINH_TOAN.md`. Chỗ context khác code: **code + mục 0 này đúng hơn**, trừ các mục ghi "CHƯA CHỐT" trong CONTEXT_INDEX mục 3 (hỏi Vinh).
-- **Phần cứng tay master đã chốt trong `MACH_DIEN_NOI_CHAN.md` mục 6:** 2 × ADS1115 (0x48, 0x49) trên I2C GPIO6 (SDA) / GPIO7 (SCL) của chính ESP32 này, cáp 4 sợi. Không dùng ESP32 thứ hai, không ESP-NOW. Câu 2 ở mục 7 vì vậy đã có lời đáp về phần cứng; còn lại là đọc trong firmware hay app tính (chưa chốt).
+- **Phần cứng tay master đã chốt trong `MACH_DIEN_NOI_CHAN.md` mục 6:** 2 × ADS1115 (0x48, 0x49) trên I2C GPIO6 (SDA) / GPIO7 (SCL) của chính ESP32 này. **Cập nhật 14/12: 2 ADS nằm trên MẠCH 2 trong hộp** (cạnh mạch 1, nối 4 dây ngắn); tay master nối về hộp bằng **cáp 8 sợi** (3V3, GND, J1–J5, SW). Sơ đồ mới: `docs/context/hinh/03_mach_tay_master_v2.png`. Không dùng ESP32 thứ hai, không ESP-NOW. Câu 2 ở mục 7 vì vậy đã có lời đáp về phần cứng; còn lại là đọc trong firmware hay app tính (chưa chốt).
 
 ## 1. Repo và GitHub
 
@@ -203,7 +203,7 @@ python tools/arm_app.py           # app
 | 2 | Firmware đọc tay master (ADS1115 → dòng `A`) | **sẵn sàng cho coder** | Chi tiết bên dưới. Làm TRƯỚC: thử được với ADS1115 + 1 chiết áp trên breadboard, chưa cần tay master |
 | 3 | Sửa 2 lỗi review 14/12 (B1, B2) | **sẵn sàng cho coder** (Vinh duyệt 14/12) | Chi tiết bên dưới. Nhỏ, làm đầu tiên hoặc gộp với việc 2 (commit riêng) |
 | 4 | J5 đổi sang servo 180° (firmware + app) | **sẵn sàng cho coder**; nạp thử khi Vinh đã thay servo | Chi tiết bên dưới |
-| 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, nút hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
+| 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
 
 Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thật trước **~18/12** để Vinh còn tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
 
@@ -233,13 +233,14 @@ Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thậ
 |---|---|
 | 0x48 A3 / A2 / A1 / A0 | chiết áp J1 / J2 / J3 / J4 |
 | 0x49 A3 | chiết áp J5 |
-| 0x49 A2 | nút hút: thả ≈ 3,3 V, nhấn ≈ 0 V (kéo lên 10 kΩ) |
-| 0x49 A1, A0 | trống |
+| 0x49 A2 | công tắc hút 3 chân: ≈ 3,3 V = hút, ≈ 0 V = nhả |
+| 0x49 A1 | 3V3 (tùy chọn, nếu Vinh hàn: dùng để bù trôi nguồn) |
+| 0x49 A0 | trống |
 
 **Yêu cầu:**
 - Module mới `include/master_pots.h`, `src/master_pots.cpp`; gọi `update()` trong `loop()`. Số chân, địa chỉ, gain, tốc độ mẫu để ở `config.h` (mục mới "6. MASTER ARM").
 - Đọc **không chặn**: máy trạng thái "bắt đầu chuyển đổi single-shot → lần `update()` sau kiểm tra xong chưa → đọc kết quả → kênh tiếp". **Tối đa 1 giao dịch I2C mỗi vòng `loop()`.** Cấm hàm đọc chặn kiểu `readADC_SingleEnded()` (chờ ~8 ms/kênh). Có thể dùng Adafruit ADS1X15 (`startADCReading` / `conversionComplete` / `getLastConversionResults`) hoặc tự ghi thanh ghi. Gain ±4,096 V, tốc độ mẫu đủ cho 6 kênh × 50 Hz (dùng 860 SPS).
-- Lệnh serial mới: `MIMIC 1` bật, `MIMIC 0` tắt. Khi bật, mỗi 20 ms in một dòng `A j1 j2 j3 j4 j5 btn` (số đếm ADC thô, kiểu int; `btn` là số đếm thô kênh nút). Khi tắt: không in gì, không đọc I2C.
+- Lệnh serial mới: `MIMIC 1` bật, `MIMIC 0` tắt. Khi bật, mỗi 20 ms in một dòng `A j1 j2 j3 j4 j5 sw vref` (số đếm ADC thô, kiểu int; `sw` = kênh công tắc, `vref` = kênh 0x49 A1). Khi tắt: không in gì, không đọc I2C.
 - Lỗi I2C (module không trả lời): in `A ERR 0x48` (hoặc 0x49) tối đa 1 lần/giây, thử lại tiếp. Không treo, không reset.
 - Không đụng vào servo, đế, bơm trong module này. Thêm `MIMIC` vào trợ giúp `?` và bảng lệnh README.
 
@@ -287,23 +288,24 @@ Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thậ
 3. Tay lớn đi **chậm** (≤ 20 °/s, mọi khớp tới cùng lúc) tới đúng góc master hiện tại.
 4. Sau đó bám 1:1 bằng `JS` (servo) và lệnh đế kiểu `_pad_base_step` (đích chỉ đi trước ≤ 0,15 s, không gửi đích xa).
 
-**Nút hút:** mỗi lần nhấn (cạnh xuống, chống dội 50 ms; nhấn = ADC < ~1,0 V) đổi U1 ↔ U0.
+**Công tắc hút:** mức > ~2,0 V = hút (U1), < ~1,0 V = nhả (U0), ở giữa thì giữ trạng thái cũ; chống dội 50 ms; chỉ gửi lệnh khi trạng thái đổi. **Lúc bấm "Bắt đầu" mà công tắc đang ở HÚT: không chạy, báo "Gạt công tắc về NHẢ trước".** Nếu `vref` có số hợp lý (> ~3,0 V) thì chia mọi kênh chiết áp cho `vref` trước khi đổi sang góc (bù trôi 3V3); không có thì bỏ qua.
 
 **Mất tín hiệu / lỗi** (không có dòng `A` hợp lệ quá 300 ms, hoặc `A ERR`): ngừng gửi lệnh chuyển động (tay đứng yên tại chỗ), **giữ nguyên trạng thái hút**, đèn đỏ. Muốn chạy lại phải bấm "Bắt đầu" (đi lại bước 1–4).
 
 **Dừng:** "Dừng bắt chước", nút DỪNG trong app, hoặc nút View tay cầm đều tắt chế độ master (`MIMIC 0`), tay đứng yên, giữ hút. Khi chế độ master bật, các cần/nút di chuyển của tay cầm bị bỏ qua (chỉ View còn tác dụng); tắt master thì tay cầm hoạt động như cũ, không đổi gì.
 
 **Xong khi:**
-1. Không có tay máy: test bằng `win.on_line("A …")` giả (theo mục 6): hiệu chỉnh, bắt đầu, bám, mất tín hiệu, nút hút cho ra đúng lệnh.
+1. Không có tay máy: test bằng `win.on_line("A …")` giả (theo mục 6): hiệu chỉnh, bắt đầu, bám, mất tín hiệu, công tắc hút cho ra đúng lệnh.
 2. Trên tay thật: master đứng yên 10 s → không servo nào nhích (nghe/nhìn); xoay từng khớp master → khớp tay lớn theo, đứng yên lệch ≤ 1° so với master (đo bằng thước đo góc hoặc vạch).
 3. Rút cáp master khi đang hút vật → tay đứng yên, vật không rơi.
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-14 — head (Claude desktop) — đổi nút hút sang công tắc gạt 3 chân; 2 ADS trên mạch 2 trong hộp, cáp 8 sợi; sơ đồ hinh/03; J5 MG90S 180° đã mua; diode van đã xong
 - 2026-12-14 — head (Claude desktop) — tay master làm nửa cỡ tay lớn
 - 2026-12-14 — head (Claude desktop) — Vinh duyệt sửa B1, B2: ghi việc 3
-- 2026-12-14 — head (Claude desktop) — chốt với Vinh: master là điều khiển chính, Xbox dự phòng không đổi; app tính góc; chép 1:1 cả J4; nút hút bấm đổi trạng thái; J5 đổi sang 180°. Ghi việc 2, 4, 5
+- 2026-12-14 — head (Claude desktop) — chốt với Vinh: master là điều khiển chính, Xbox dự phòng không đổi; app tính góc; chép 1:1 cả J4; hút bằng công tắc (ban đầu là nút); J5 đổi sang 180°. Ghi việc 2, 4, 5
 - 2026-12-14 — head (Claude desktop) — đưa context toàn dự án vào `docs/context/`, lập CONTEXT_INDEX (13 mâu thuẫn, 2 lỗi + 4 rủi ro code); ghi phần cứng master đã chốt (ADS1115)
 
 - 2026-12-14 — coder — ghi: 72° tạm hoãn; master dùng chiết áp + 1 nút; danh sách câu hỏi cho head

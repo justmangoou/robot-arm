@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1180" font-family="Segoe UI, Arial, sans-serif" font-size="15">
+  <style>
+    .box{fill:#fbf7ef;stroke:#8a6d55;stroke-width:2.5}
+    .box2{fill:#f1f6fb;stroke:#1f3a5a;stroke-width:2.5}
+    .pcb{fill:#e8f3e4;stroke:#3f7a3a;stroke-width:2}
+    .mod{fill:#1d4f8a;stroke:#0e2e55;stroke-width:2}
+    .mt{fill:#fff;font-weight:700}
+    .pin{fill:#fff;font-size:13}
+    .h{font-weight:700;font-size:20;fill:#1f3a5a}
+    .h2{font-weight:700;font-size:17;fill:#1f3a5a}
+    .note{font-size:13;fill:#333}
+    .warn{font-size:13;fill:#b3261e;font-weight:700}
+    .w{stroke:#555;stroke-width:2;fill:none}
+  </style>
+  <!-- net label helper colors: 3V3 purple, GND black, SDA blue, SCL orange, Jx teal, SW red -->
+  <text x="800" y="38" text-anchor="middle" font-size="26" font-weight="700" fill="#1f3a5a">TAY MASTER: 5 chiết áp + công tắc 3 chân → 2 × ADS1115 (mạch 2 trong hộp) → ESP32-C3 GPIO6/7</text>
+  <text x="800" y="62" text-anchor="middle" class="note">Bản v2, 14/12/2026 · Ô cùng nhãn = nối chung · Chân cũ của mạch 1 giữ nguyên (xem 01_so_do_noi_chan.png)</text>
+
+  <!-- ============ HOP DIEU KHIEN ============ -->
+  <rect class="box" x="20" y="80" width="800" height="700" rx="14"/>
+  <text x="40" y="108" class="h">HỘP ĐIỀU KHIỂN</text>
+
+  <!-- PCB1 -->
+  <rect class="pcb" x="40" y="125" width="270" height="400" rx="8"/>
+  <text x="55" y="150" class="h2">Mạch 1 (đang dùng)</text>
+  <text x="55" y="172" class="note">ESP32-C3 SuperMini</text>
+  <g font-size="14">
+    <text x="55" y="200">G0  servo J2 · G1 servo J3</text>
+    <text x="55" y="222">G3  servo J4 · G10 servo J5 (180°)</text>
+    <text x="55" y="244">G5  HW-517 (bơm + van)</text>
+    <text x="55" y="266">G20 STEP · G21 DIR (TMC2208)</text>
+    <text x="55" y="288" fill="#888">G4 cháy · G2/G8/G9 không dùng</text>
+  </g>
+  <text x="55" y="325" class="h2">Header mới 4 chân → mạch 2</text>
+  <g font-size="14">
+    <rect x="60" y="340" width="60" height="24" fill="#1565c0"/><text x="90" y="357" text-anchor="middle" fill="#fff">SDA</text><text x="130" y="357">← GPIO6</text>
+    <rect x="60" y="372" width="60" height="24" fill="#e08a00"/><text x="90" y="389" text-anchor="middle" fill="#fff">SCL</text><text x="130" y="389">← GPIO7</text>
+    <rect x="60" y="404" width="60" height="24" fill="#7b3fa0"/><text x="90" y="421" text-anchor="middle" fill="#fff">3V3</text><text x="130" y="421">← chân 3V3 (rẽ nhánh)</text>
+    <rect x="60" y="436" width="60" height="24" fill="#111"/><text x="90" y="453" text-anchor="middle" fill="#fff">GND</text><text x="130" y="453">← GND (rẽ nhánh)</text>
+  </g>
+  <text x="55" y="492" class="note">Dây 4 sợi ngắn: mạch 1 ↔ mạch 2</text>
+  <text x="55" y="510" class="note">3V3 đang nuôi VIO TMC: hàn nhánh</text>
+  <path class="w" d="M310 400 H355"/>
+  <text x="315" y="392" class="note">4 dây</text>
+
+  <!-- PCB2 -->
+  <rect class="pcb" x="360" y="125" width="440" height="640" rx="8"/>
+  <text x="375" y="150" class="h2">Mạch 2 (MỚI): ADS1115 × 2</text>
+
+  <!-- ADS #1 -->
+  <rect class="mod" x="430" y="170" width="170" height="250" rx="8"/>
+  <text x="515" y="195" text-anchor="middle" class="mt">ADS1115 #1</text>
+  <text x="515" y="213" text-anchor="middle" class="pin">địa chỉ 0x48</text>
+  <g class="pin">
+    <text x="440" y="243">VDD</text><text x="440" y="270">GND</text><text x="440" y="297">SCL</text>
+    <text x="440" y="324">SDA</text><text x="440" y="351">ADDR</text><text x="440" y="378">ALRT</text>
+    <text x="590" y="243" text-anchor="end">A0</text><text x="590" y="270" text-anchor="end">A1</text>
+    <text x="590" y="297" text-anchor="end">A2</text><text x="590" y="324" text-anchor="end">A3</text>
+  </g>
+  <g font-size="13" fill="#fff">
+    <rect x="370" y="229" width="52" height="20" fill="#7b3fa0"/><text x="396" y="244" text-anchor="middle">3V3</text>
+    <rect x="370" y="256" width="52" height="20" fill="#111"/><text x="396" y="271" text-anchor="middle">GND</text>
+    <rect x="370" y="283" width="52" height="20" fill="#e08a00"/><text x="396" y="298" text-anchor="middle">SCL</text>
+    <rect x="370" y="310" width="52" height="20" fill="#1565c0"/><text x="396" y="325" text-anchor="middle">SDA</text>
+    <rect x="370" y="337" width="52" height="20" fill="#111"/><text x="396" y="352" text-anchor="middle">GND</text>
+  </g>
+  <g font-size="13" fill="#fff">
+    <rect x="608" y="229" width="44" height="20" fill="#00897b"/><text x="630" y="244" text-anchor="middle">J4</text>
+    <rect x="608" y="256" width="44" height="20" fill="#00897b"/><text x="630" y="271" text-anchor="middle">J3</text>
+    <rect x="608" y="283" width="44" height="20" fill="#00897b"/><text x="630" y="298" text-anchor="middle">J2</text>
+    <rect x="608" y="310" width="44" height="20" fill="#00897b"/><text x="630" y="325" text-anchor="middle">J1</text>
+  </g>
+
+  <!-- ADS #2 -->
+  <rect class="mod" x="430" y="450" width="170" height="250" rx="8"/>
+  <text x="515" y="475" text-anchor="middle" class="mt">ADS1115 #2</text>
+  <text x="515" y="493" text-anchor="middle" class="pin">địa chỉ 0x49</text>
+  <g class="pin">
+    <text x="440" y="523">VDD</text><text x="440" y="550">GND</text><text x="440" y="577">SCL</text>
+    <text x="440" y="604">SDA</text><text x="440" y="631">ADDR</text><text x="440" y="658">ALRT</text>
+    <text x="590" y="523" text-anchor="end">A0</text><text x="590" y="550" text-anchor="end">A1</text>
+    <text x="590" y="577" text-anchor="end">A2</text><text x="590" y="604" text-anchor="end">A3</text>
+  </g>
+  <g font-size="13" fill="#fff">
+    <rect x="370" y="509" width="52" height="20" fill="#7b3fa0"/><text x="396" y="524" text-anchor="middle">3V3</text>
+    <rect x="370" y="536" width="52" height="20" fill="#111"/><text x="396" y="551" text-anchor="middle">GND</text>
+    <rect x="370" y="563" width="52" height="20" fill="#e08a00"/><text x="396" y="578" text-anchor="middle">SCL</text>
+    <rect x="370" y="590" width="52" height="20" fill="#1565c0"/><text x="396" y="605" text-anchor="middle">SDA</text>
+    <rect x="370" y="617" width="52" height="20" fill="#7b3fa0"/><text x="396" y="632" text-anchor="middle">3V3</text>
+  </g>
+  <g font-size="13" fill="#fff">
+    <rect x="608" y="509" width="44" height="20" fill="#bbb"/><text x="630" y="524" text-anchor="middle" fill="#333">trống</text>
+    <rect x="608" y="536" width="44" height="20" fill="#7b3fa0"/><text x="630" y="551" text-anchor="middle">3V3*</text>
+    <rect x="608" y="563" width="44" height="20" fill="#c62828"/><text x="630" y="578" text-anchor="middle">SW</text>
+    <rect x="608" y="590" width="44" height="20" fill="#00897b"/><text x="630" y="605" text-anchor="middle">J5</text>
+  </g>
+
+  <!-- caps -->
+  <text x="665" y="185" class="h2" font-size="15">5 tụ 104 (100 nF)</text>
+  <g font-size="13">
+    <text x="665" y="207">hàn sát chân ADS:</text>
+    <text x="665" y="229">J1–GND · J2–GND</text>
+    <text x="665" y="251">J3–GND · J4–GND</text>
+    <text x="665" y="273">J5–GND</text>
+  </g>
+  <text x="665" y="560" class="note">* A1 ← 3V3:</text>
+  <text x="665" y="577" class="note">bù trôi nguồn</text>
+  <text x="665" y="594" class="note">(đề xuất)</text>
+
+  <!-- connector in box -->
+  <rect x="690" y="300" width="100" height="232" fill="#222" rx="4"/>
+  <text x="740" y="322" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Giắc 8 chân</text>
+  <g font-size="13" fill="#fff">
+    <text x="702" y="346">1 3V3</text><text x="702" y="369">2 GND</text><text x="702" y="392">3 J1</text><text x="702" y="415">4 J2</text>
+    <text x="702" y="438">5 J3</text><text x="702" y="461">6 J4</text><text x="702" y="484">7 J5</text><text x="702" y="507">8 SW</text>
+  </g>
+
+  <!-- ============ CABLE ============ -->
+  <path d="M790 415 C840 415 840 415 880 415" stroke="#444" stroke-width="10" fill="none"/>
+  <text x="835" y="395" text-anchor="middle" class="note">cáp 8 sợi</text>
+  <text x="835" y="445" text-anchor="middle" class="note">≤ 50 cm</text>
+
+  <!-- ============ TAY MASTER ============ -->
+  <rect class="box2" x="880" y="80" width="700" height="700" rx="14"/>
+  <text x="900" y="108" class="h">TAY MASTER (nửa cỡ) · chỉ có chiết áp + công tắc</text>
+  <rect x="895" y="300" width="100" height="232" fill="#222" rx="4"/>
+  <text x="945" y="322" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Giắc 8 chân</text>
+  <g font-size="13" fill="#fff">
+    <text x="907" y="346">1 3V3</text><text x="907" y="369">2 GND</text><text x="907" y="392">3 J1</text><text x="907" y="415">4 J2</text>
+    <text x="907" y="438">5 J3</text><text x="907" y="461">6 J4</text><text x="907" y="484">7 J5</text><text x="907" y="507">8 SW</text>
+  </g>
+
+  <!-- pots -->
+  <g id="pots" font-size="14">
+    <text x="1030" y="145" class="h2">5 chiết áp WH148 B10K (trục 20 mm)</text>
+    <!-- one row template drawn 5 times -->
+    <g transform="translate(1040,165)">
+      <circle cx="30" cy="30" r="26" fill="#455a64"/><circle cx="30" cy="30" r="10" fill="#b0bec5"/>
+      <text x="75" y="18" font-weight="700" fill="#c62828">J1 đế</text>
+      <text x="75" y="40" class="note">chân 1 → GND · chân 2 (giữa) → J1 · chân 3 → 3V3</text>
+    </g>
+    <g transform="translate(1040,235)">
+      <circle cx="30" cy="30" r="26" fill="#455a64"/><circle cx="30" cy="30" r="10" fill="#b0bec5"/>
+      <text x="75" y="18" font-weight="700" fill="#e08a00">J2 vai</text>
+      <text x="75" y="40" class="note">chân 1 → GND · chân 2 (giữa) → J2 · chân 3 → 3V3</text>
+    </g>
+    <g transform="translate(1040,305)">
+      <circle cx="30" cy="30" r="26" fill="#455a64"/><circle cx="30" cy="30" r="10" fill="#b0bec5"/>
+      <text x="75" y="18" font-weight="700" fill="#2e7d32">J3 khuỷu</text>
+      <text x="75" y="40" class="note">chân 1 → GND · chân 2 (giữa) → J3 · chân 3 → 3V3</text>
+    </g>
+    <g transform="translate(1040,375)">
+      <circle cx="30" cy="30" r="26" fill="#455a64"/><circle cx="30" cy="30" r="10" fill="#b0bec5"/>
+      <text x="75" y="18" font-weight="700" fill="#00897b">J4 cổ tay</text>
+      <text x="75" y="40" class="note">chân 1 → GND · chân 2 (giữa) → J4 · chân 3 → 3V3</text>
+    </g>
+    <g transform="translate(1040,445)">
+      <circle cx="30" cy="30" r="26" fill="#455a64"/><circle cx="30" cy="30" r="10" fill="#b0bec5"/>
+      <text x="75" y="18" font-weight="700" fill="#7b3fa0">J5 xoay giác</text>
+      <text x="75" y="40" class="note">chân 1 → GND · chân 2 (giữa) → J5 · chân 3 → 3V3</text>
+    </g>
+    <text x="1040" y="535" class="note">Quay ngược chiều cũng được: app tự đảo khi hiệu chỉnh 2 điểm.</text>
+  </g>
+
+  <!-- switch -->
+  <text x="1030" y="585" class="h2">Công tắc gạt 3 chân (ON–ON, SPDT)</text>
+  <rect x="1050" y="605" width="120" height="70" rx="8" fill="#eceff1" stroke="#455a64" stroke-width="2"/>
+  <line x1="1110" y1="640" x2="1145" y2="612" stroke="#455a64" stroke-width="6" stroke-linecap="round"/>
+  <g font-size="13">
+    <circle cx="1070" cy="690" r="6" fill="#7b3fa0"/><text x="1070" y="715" text-anchor="middle">3V3</text>
+    <circle cx="1110" cy="690" r="6" fill="#c62828"/><text x="1110" y="715" text-anchor="middle">SW</text>
+    <circle cx="1150" cy="690" r="6" fill="#111"/><text x="1150" y="715" text-anchor="middle">GND</text>
+  </g>
+  <text x="1200" y="625" class="note">Chân GIỮA → SW. Hai chân ngoài → 3V3 và GND.</text>
+  <text x="1200" y="645" class="note">Phía 3V3 = HÚT · phía GND = NHẢ.</text>
+  <text x="1200" y="665" class="note">Luôn có mức rõ ràng → KHÔNG cần điện trở kéo lên.</text>
+  <text x="1200" y="685" class="note">Gạt đổi chiều thì đảo trong app.</text>
+  <text x="1200" y="705" class="warn">Không dùng loại ON–OFF–ON (vị trí giữa bị hở).</text>
+
+  <!-- ============ RULES ============ -->
+  <text x="30" y="820" class="h2">Quy tắc</text>
+  <g class="note" font-size="14">
+    <text x="30" y="846">• Mọi thứ dùng 3V3 của ESP32. KHÔNG cấp 5 V hay 6 V vào ADS1115, chiết áp hay công tắc (SDA/SCL của ESP32 chỉ chịu 3,3 V).</text>
+    <text x="30" y="870">• Đo thông mạch trước khi cắm: 3V3–GND KHÔNG thông; từng chân J1…J5 tới GND đọc được 0–10 kΩ khi xoay chiết áp.</text>
+    <text x="30" y="894">• Cáp 8 sợi mang tín hiệu analog: đi xa dây motor, dây servo, dây 12 V; nếu được thì dùng cáp có chống nhiễu, nối lớp chống nhiễu vào GND ở phía hộp.</text>
+    <text x="30" y="918">• Hai module ADS có sẵn điện trở kéo lên I2C: không cần thêm. Firmware: Wire.begin(6, 7). Nhãn SDA/SCL in trên ảnh pinout là GPIO8/9: bỏ qua.</text>
+    <text x="30" y="942">• Không cần điện trở 10 kΩ nữa (đã đổi nút nhấn sang công tắc 3 chân).</text>
+  </g>
+
+  <!-- ============ TABLE ============ -->
+  <text x="30" y="985" class="h2">Bảng nối nhanh (mạch 2)</text>
+  <g font-size="14">
+    <rect x="30" y="997" width="1540" height="150" fill="#f6f6f6" stroke="#ddd"/>
+    <text x="45" y="1022" font-weight="700">ADS #1 (0x48)</text>
+    <text x="45" y="1044">VDD→3V3 · GND→GND · SCL→GPIO7 · SDA→GPIO6 · ADDR→GND · ALRT trống</text>
+    <text x="45" y="1066">A3→J1 (đế) · A2→J2 (vai) · A1→J3 (khuỷu) · A0→J4 (cổ tay)</text>
+    <text x="820" y="1022" font-weight="700">ADS #2 (0x49)</text>
+    <text x="820" y="1044">VDD→3V3 · GND→GND · SCL→GPIO7 · SDA→GPIO6 · ADDR→3V3 · ALRT trống</text>
+    <text x="820" y="1066">A3→J5 (xoay giác) · A2→SW (công tắc) · A1→3V3 (bù trôi, đề xuất) · A0 trống</text>
+    <text x="45" y="1100" font-weight="700">Giắc 8 chân (hộp ↔ master)</text>
+    <text x="45" y="1122">1 3V3 · 2 GND · 3 J1 · 4 J2 · 5 J3 · 6 J4 · 7 J5 · 8 SW   (gợi ý: JST-XH 8P hoặc giắc tròn GX16-8)</text>
+  </g>
+</svg>
