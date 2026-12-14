@@ -10,6 +10,8 @@
 - **Tốc độ đế:** giữ như hiện tại. Đang hút thì ×0,5. Chế độ chậm của tay cầm (giữ LT) vẫn giữ nguyên.
 - **Cổ tay:** theo thông số mới nhất của Tuấn (90 °/s, 150 °/s²); app đã khớp theo.
 - **Đế:** không encoder, không công tắc mốc. Đặt 0 bằng cách xoay đế thẳng vạch kẻ rồi `Z` (hoặc nút "Đặt 0 tại đây"). Cần xoay **đúng 1/5 vòng (72°)**: 72° = 1600 bước, số nguyên, không sai số làm tròn (khi `BSCALE` = 1).
+- **Xoay đế 72°:** Vinh **chưa quyết** có cần hay bấm bằng gì. Chưa làm gì cho tới khi Vinh chốt.
+- **Tay máy master (mimic):** đo góc khớp bằng **chiết áp (biến trở xoay)**, thêm **một nút bấm** để hút/nhả. Các chi tiết khác chưa chốt (xem mục 7).
 - **Bản điều khiển trình duyệt** (`arm_control.html`, `arm_bridge.py`) đã xóa; chỉ dùng app Python.
 - **Không cần giả lập/test** trong repo lúc này.
 
@@ -188,9 +190,23 @@ python tools/arm_app.py           # app
 
 | # | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
-| 1 | Xoay đế đúng 1/5 vòng (72°): chọn cách bấm (nút tay cầm / nút app / lệnh `B`) | chờ Vinh chọn | Toán đã đúng: 1600 bước |
-| 2 | Tay máy master để mimic | chưa bắt đầu | Cần chốt phần cứng master (cảm biến góc gì, nối vào đâu) |
+| 1 | Xoay đế đúng 1/5 vòng (72°) | **tạm hoãn**, Vinh chưa quyết | Toán đã đúng: 1600 bước; `B 72` dùng được ngay |
+| 2 | Tay máy master để mimic: chiết áp + 1 nút hút/nhả | cần head chốt với Vinh | Xem câu hỏi bên dưới |
+
+**Câu hỏi head cần chốt với Vinh cho việc 2 (tay master):**
+
+1. Master có mấy khớp đo? Đế, vai, khuỷu, cổ tay (4 chiết áp)? Hay bỏ cổ tay và để app tự giữ đầu hút song song mặt đất như khi dùng tay cầm?
+2. Chiết áp đọc bằng gì: một board riêng (ESP32/Arduino) gửi số lên PC qua USB, hay cắm thẳng vào ESP32-C3 của tay máy? Trên ESP32-C3, ADC chỉ có ở GPIO0-4; GPIO0, 1, 3 đã dùng cho servo, nên chỉ còn GPIO2 và GPIO4, không đủ cho 4 chiết áp. Vì vậy **board riêng → PC → app** có vẻ hợp lý nhất. Cần xác nhận.
+3. Kiểu bắt chước: **theo góc khớp** (khớp master = khớp tay máy, master phải cùng tỷ lệ hình học) hay **theo vị trí đầu** (đổi sang x/z rồi giải IK)?
+4. Hiệu chỉnh: mỗi chiết áp cần 2 điểm (giá trị ADC ↔ góc). Làm bằng nút "ghi điểm" trong app?
+5. An toàn: khi vừa bật master mà góc lệch xa tay máy, tay máy sẽ đi từ từ tới, hay đứng chờ cho tới khi master được xoay về khớp góc? Có nút tạm dừng bắt chước không?
+6. Lọc nhiễu và tốc độ: chiết áp rung số. Cần lọc + giới hạn tốc độ (vẫn giữ chậm khi đang hút: đế ×0,5, servo ×0,9).
+7. Nút hút/nhả: bấm một lần là đổi trạng thái, hay giữ để hút, thả để nhả?
+8. Tay cầm Xbox vẫn dùng song song không? Nếu có thì ai ưu tiên khi cả hai cùng điều khiển?
+9. J5 (xoay đầu hút, servo 360°): master có điều khiển không? Nếu có thì bằng gì?
+10. Hạn chót: master cần chạy được trước buổi thi 5 phút, hay đó là bước sau?
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-14 — coder — ghi: 72° tạm hoãn; master dùng chiết áp + 1 nút; danh sách câu hỏi cho head
 - 2026-12-14 — coder — chốt quyết định mục 0, cổ tay app 90/150, xóa bản trình duyệt, thêm HANDOFF/CLAUDE.md
