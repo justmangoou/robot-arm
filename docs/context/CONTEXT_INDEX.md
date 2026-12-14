@@ -21,6 +21,7 @@
 | `…/hinh/05_so_do_gop_v3.webp` | Vinh tự vẽ | **Sơ đồ gộp hiện hành**: hộp điều khiển với mạch 1 (ESP32) + mạch 2 (2 × ADS1115), tay chủ ngoài hộp, giắc JST 8P ở đế tay chủ. Thay cho 03, 04 | 14/12 |
 | `…/hinh/06_mach2_tren_sau_v3.webp` | Vinh tự vẽ | **Mạch 2 hiện hành**: board 5×7 đặt dọc 18 cột × 24 hàng, mặt trên + mặt hàn; không tụ, không điện trở; 4 dây sang mạch 1 ở cột 17 hàng 0–3; cáp 8 sợi hàn ở hàng 19 cột 8–15 | 14/12 |
 | `…/hinh/src/fusion_mach2.py` | head | Script Fusion dựng mạch 2 trong `hop` theo hình 06 v3 (xoay 180°, cáp hàng 19 ra khe vách phải) | 14/12 |
+| `…/hinh/src/fusion_mimic_v2.py` | head | Script Fusion dựng tay mimic v2 nửa cỡ trong FULL ASSEMBLE (đế nặng, khớp đỡ 2 bên + vít ma sát, 5 chiết áp cùng bên trái, công tắc KCD1 trên đế, JST 8P sau đế); có hàm quét góc khớp | 14/12 |
 | `Đề bài/DE_BAI_GAP_VAT.md` | Claude claude.ai | Đề bài: 5 vật, 2 khay, 2 mức (2 mm / 1 mm mỗi bên), tọa độ lỗ (tham số), độ cao, góc xoay cho phép | 14/12 |
 
 ## 2. Repo GitHub `justmangoou/robot-arm` (nhánh `main`, commit mới nhất `54258c4`, 14/12)
