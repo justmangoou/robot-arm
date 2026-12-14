@@ -36,9 +36,9 @@
 
 | # | Vấn đề | Nguồn A nói | Nguồn B nói | Head đề xuất |
 |---|---|---|---|---|
-| M1 | Servo J5 | Context, đề bài: MG90S thường, xoay đúng góc θ5 (±3,9° tam giác) | Repo: **MG90S 360°** quay liên tục, chỉ lệnh tốc độ `R`, không biết góc | Thay MG90S 180° (đã có sẵn dòng cấu hình); 180° đủ cho mọi vật |
-| M2 | Tay master đọc ở đâu | PROJECT_CONTEXT: ESP32 thứ 2 + ESP-NOW | MACH_DIEN (mới nhất): 2 × ADS1115 trên GPIO6/7; HANDOFF: board riêng → PC → app | Giữ ADS1115 trên GPIO6/7; ESP32 gửi số đo lên app, app tính góc và gửi `JS` như tay cầm |
-| M3 | Cách điều khiển chính khi thi | Context: tay chủ chính, Xbox dự phòng | HANDOFF: Xbox chính, master là bước tiếp theo | Hỏi |
+| M1 | Servo J5 | Context, đề bài: MG90S thường, xoay đúng góc θ5 (±3,9° tam giác) | Repo: **MG90S 360°** quay liên tục, chỉ lệnh tốc độ `R`, không biết góc | **ĐÃ CHỐT 14/12: đổi sang MG90S 180°** (HANDOFF việc 4) |
+| M2 | Tay master đọc ở đâu | PROJECT_CONTEXT: ESP32 thứ 2 + ESP-NOW | MACH_DIEN (mới nhất): 2 × ADS1115 trên GPIO6/7; HANDOFF: board riêng → PC → app | **ĐÃ CHỐT 14/12: ADS1115 trên GPIO6/7, ESP32 gửi số đo, app tính** (HANDOFF việc 2, 5) |
+| M3 | Cách điều khiển chính khi thi | Context: tay chủ chính, Xbox dự phòng | HANDOFF: Xbox chính, master là bước tiếp theo | **ĐÃ CHỐT 14/12: master chính, Xbox dự phòng, không đổi Xbox** |
 | M4 | Điện áp servo | Context, MACH_DIEN: XL4016 = 6,0 V | Repo README, KiCad: 5,5 V | Đo thực tế rồi ghi 1 số |
 | M5 | Nguồn, cầu chì | 12 V 10 A, không cầu chì | README/KiCad: 12 V 15 A, cầu chì 10 A | Đọc nhãn nguồn |
 | M6 | Gốc J1 khi bật | Context: vị trí lúc bật = 0 (căn vạch dấu) | Firmware: **nhớ góc trong flash**, bật lại đi tiếp từ góc cũ; `Z` đặt 0 | Với master 1:1: căn vạch dấu + `Z` mỗi lần bật |

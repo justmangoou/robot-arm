@@ -4,14 +4,20 @@
 
 ## 0. Quyết định đã chốt (2026-12-14)
 
-- **Bài thi:** 5 phút. Điều khiển **tay (tay cầm Xbox)**. Hướng tiếp theo: một **tay máy nhỏ "master" để tay máy này bắt chước (mimic)**.
+- **Bài thi:** 5 phút. ~~Điều khiển tay cầm Xbox~~ → **đổi 14/12 (Vinh chốt với head): điều khiển CHÍNH bằng tay master, Xbox là DỰ PHÒNG** (chỉ dùng khi master quá khó hoặc lỗi). **Không sửa gì cách điều khiển Xbox** (kể cả giữ song song), trừ phần bắt buộc do đổi servo J5 (việc 4).
+- **Tay master (chốt 14/12):**
+  - Phần cứng: 5 chiết áp WH148 B10K (J1–J5) + 1 nút, qua 2 × ADS1115 trên GPIO6/7 (xem mục 0 dòng dưới, `docs/context/MACH_DIEN_NOI_CHAN.md` mục 6).
+  - **ESP32 chỉ đọc ADC và gửi số đo lên app; app PC tính góc, lọc, giới hạn tốc độ và gửi `JS`/`B` như tay cầm.** Không viết vòng bắt chước trong firmware.
+  - **Chép góc 1:1 cả 5 khớp, kể cả cổ tay J4** (KHÔNG tự giữ đầu hút song song khi ở chế độ master). Không có chế độ tinh chỉnh.
+  - **Nút hút: bấm một lần đổi trạng thái** (hút ↔ nhả).
+  - **Bắt đầu:** Vinh đặt tay master về **tư thế bắt đầu** cố định trước, rồi bật chế độ master; tay lớn đi chậm tới đúng tư thế master rồi mới bám 1:1.
+- **J5 đổi sang MG90S 180° (servo thường, biết góc)** thay cho MG90S 360°. Lý do: mức khó cần góc ±3,9° (tam giác), ±4,8° (vuông); servo 360° không biết góc. 180° đủ cho mọi vật.
 - **Một người làm cả firmware lẫn app: Vinh.** Chỉ có **một** tay máy, dùng chung với Tuấn.
 - **`settings.json`** (hiệu chỉnh của tay máy thật) giữ trong repo; **chỉ Vinh commit file này**.
 - **Tốc độ đế:** giữ như hiện tại. Đang hút thì ×0,5. Chế độ chậm của tay cầm (giữ LT) vẫn giữ nguyên.
 - **Cổ tay:** theo thông số mới nhất của Tuấn (90 °/s, 150 °/s²); app đã khớp theo.
 - **Đế:** không encoder, không công tắc mốc. Đặt 0 bằng cách xoay đế thẳng vạch kẻ rồi `Z` (hoặc nút "Đặt 0 tại đây"). Cần xoay **đúng 1/5 vòng (72°)**: 72° = 1600 bước, số nguyên, không sai số làm tròn (khi `BSCALE` = 1).
 - **Xoay đế 72°:** Vinh **chưa quyết** có cần hay bấm bằng gì. Chưa làm gì cho tới khi Vinh chốt.
-- **Tay máy master (mimic):** đo góc khớp bằng **chiết áp (biến trở xoay)**, thêm **một nút bấm** để hút/nhả. Các chi tiết khác chưa chốt (xem mục 7).
 - **Bản điều khiển trình duyệt** (`arm_control.html`, `arm_bridge.py`) đã xóa; chỉ dùng app Python.
 - **Không cần giả lập/test** trong repo lúc này.
 - **Context toàn dự án** (cơ khí, mạch, đề bài, brief báo cáo, ảnh) nằm ở `docs/context/`. Mục lục + bảng mâu thuẫn + lỗi code đã review: `docs/context/CONTEXT_INDEX.md`. Nguồn chuẩn theo chủ đề: nối chân → `MACH_DIEN_NOI_CHAN.md`; cơ khí/kế hoạch → `PROJECT_CONTEXT_ROBOT_ARM.md`; vật/khay → `DE_BAI_GAP_VAT.md`; báo cáo → `BRIEF_BAO_CAO_TINH_TOAN.md`. Chỗ context khác code: **code + mục 0 này đúng hơn**, trừ các mục ghi "CHƯA CHỐT" trong CONTEXT_INDEX mục 3 (hỏi Vinh).
@@ -193,24 +199,92 @@ python tools/arm_app.py           # app
 | # | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 1 | Xoay đế đúng 1/5 vòng (72°) | **tạm hoãn**, Vinh chưa quyết | Toán đã đúng: 1600 bước; `B 72` dùng được ngay |
-| 2 | Tay máy master để mimic: chiết áp + 1 nút hút/nhả | cần head chốt với Vinh | Xem câu hỏi bên dưới. Phần cứng: 2 × ADS1115 trên GPIO6/7 (xem mục 0) |
-| 3 | Sửa lỗi review 14/12 (`CONTEXT_INDEX.md` mục 4: B1 không lưu góc sau stream `JS`; B2 `DB`/`SETHOME` đọc `1.5` thành n=1) | **chờ Vinh duyệt**, chưa làm | Coder không làm tới khi head ghi lại thành việc đủ chi tiết |
+| 2 | Firmware đọc tay master (ADS1115 → dòng `A`) | **sẵn sàng cho coder** | Chi tiết bên dưới. Làm TRƯỚC: thử được với ADS1115 + 1 chiết áp trên breadboard, chưa cần tay master |
+| 3 | Sửa lỗi review 14/12 (`docs/context/CONTEXT_INDEX.md` mục 4: B1 không lưu góc sau stream `JS`; B2 `DB`/`SETHOME` đọc `1.5` thành n=1) | **chờ Vinh duyệt**, chưa làm | Coder không làm tới khi head ghi lại thành việc đủ chi tiết |
+| 4 | J5 đổi sang servo 180° (firmware + app) | **sẵn sàng cho coder**; nạp thử khi Vinh đã thay servo | Chi tiết bên dưới |
+| 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, nút hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
 
-**Câu hỏi head cần chốt với Vinh cho việc 2 (tay master):**
+Thứ tự: **2 → 4 → 5**. Hạn: master phải chạy trên tay thật trước **~18/12** để Vinh còn tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
 
-1. Master có mấy khớp đo? Đế, vai, khuỷu, cổ tay (4 chiết áp)? Hay bỏ cổ tay và để app tự giữ đầu hút song song mặt đất như khi dùng tay cầm?
-2. Chiết áp đọc bằng gì: một board riêng (ESP32/Arduino) gửi số lên PC qua USB, hay cắm thẳng vào ESP32-C3 của tay máy? Trên ESP32-C3, ADC chỉ có ở GPIO0-4; GPIO0, 1, 3 đã dùng cho servo, nên chỉ còn GPIO2 và GPIO4, không đủ cho 4 chiết áp. Vì vậy **board riêng → PC → app** có vẻ hợp lý nhất. Cần xác nhận.
-3. Kiểu bắt chước: **theo góc khớp** (khớp master = khớp tay máy, master phải cùng tỷ lệ hình học) hay **theo vị trí đầu** (đổi sang x/z rồi giải IK)?
-4. Hiệu chỉnh: mỗi chiết áp cần 2 điểm (giá trị ADC ↔ góc). Làm bằng nút "ghi điểm" trong app?
-5. An toàn: khi vừa bật master mà góc lệch xa tay máy, tay máy sẽ đi từ từ tới, hay đứng chờ cho tới khi master được xoay về khớp góc? Có nút tạm dừng bắt chước không?
-6. Lọc nhiễu và tốc độ: chiết áp rung số. Cần lọc + giới hạn tốc độ (vẫn giữ chậm khi đang hút: đế ×0,5, servo ×0,9).
-7. Nút hút/nhả: bấm một lần là đổi trạng thái, hay giữ để hút, thả để nhả?
-8. Tay cầm Xbox vẫn dùng song song không? Nếu có thì ai ưu tiên khi cả hai cùng điều khiển?
-9. J5 (xoay đầu hút, servo 360°): master có điều khiển không? Nếu có thì bằng gì?
-10. Hạn chót: master cần chạy được trước buổi thi 5 phút, hay đó là bước sau?
+### Việc 2: firmware đọc tay master
+
+**Mục tiêu:** ESP32 đọc 5 chiết áp + nút qua 2 × ADS1115 và gửi số đo thô lên app, **không làm khựng xung bước của đế**.
+
+**Phần cứng** (chuẩn: `docs/context/MACH_DIEN_NOI_CHAN.md` mục 6): `Wire.begin(6, 7)` (SDA = GPIO6, SCL = GPIO7), 400 kHz. ADS #1 = 0x48 (ADDR → GND), ADS #2 = 0x49 (ADDR → 3V3). Kênh:
+
+| Kênh | Nội dung |
+|---|---|
+| 0x48 A3 / A2 / A1 / A0 | chiết áp J1 / J2 / J3 / J4 |
+| 0x49 A3 | chiết áp J5 |
+| 0x49 A2 | nút hút: thả ≈ 3,3 V, nhấn ≈ 0 V (kéo lên 10 kΩ) |
+| 0x49 A1, A0 | trống |
+
+**Yêu cầu:**
+- Module mới `include/master_pots.h`, `src/master_pots.cpp`; gọi `update()` trong `loop()`. Số chân, địa chỉ, gain, tốc độ mẫu để ở `config.h` (mục mới "6. MASTER ARM").
+- Đọc **không chặn**: máy trạng thái "bắt đầu chuyển đổi single-shot → lần `update()` sau kiểm tra xong chưa → đọc kết quả → kênh tiếp". **Tối đa 1 giao dịch I2C mỗi vòng `loop()`.** Cấm hàm đọc chặn kiểu `readADC_SingleEnded()` (chờ ~8 ms/kênh). Có thể dùng Adafruit ADS1X15 (`startADCReading` / `conversionComplete` / `getLastConversionResults`) hoặc tự ghi thanh ghi. Gain ±4,096 V, tốc độ mẫu đủ cho 6 kênh × 50 Hz (dùng 860 SPS).
+- Lệnh serial mới: `MIMIC 1` bật, `MIMIC 0` tắt. Khi bật, mỗi 20 ms in một dòng `A j1 j2 j3 j4 j5 btn` (số đếm ADC thô, kiểu int; `btn` là số đếm thô kênh nút). Khi tắt: không in gì, không đọc I2C.
+- Lỗi I2C (module không trả lời): in `A ERR 0x48` (hoặc 0x49) tối đa 1 lần/giây, thử lại tiếp. Không treo, không reset.
+- Không đụng vào servo, đế, bơm trong module này. Thêm `MIMIC` vào trợ giúp `?` và bảng lệnh README.
+
+**Xong khi:**
+1. `pio run` biên dịch không lỗi.
+2. Không cắm ADS: `MIMIC 1` → `A ERR …` mỗi giây, các lệnh khác vẫn chạy.
+3. Cắm 1 ADS + 1 chiết áp (breadboard): xoay chiết áp thấy số chạy mượt, 50 dòng/giây (±5).
+4. Đang `MIMIC 1`, cho đế chạy `B 90` / `B -90` ở 120 °/s: tiếng motor êm như khi `MIMIC 0` (không khựng, không mất bước: quay về `B 0` vẫn trùng vạch).
+
+### Việc 4: J5 đổi sang MG90S 180°
+
+**Mục tiêu:** J5 nhận lệnh góc như S0–S2. Tay cầm Xbox **giữ nguyên nút và cảm giác**: LB/RB vẫn là giữ để xoay, thả là dừng.
+
+**Phần Vinh làm (phần cứng):** tháo MG90S 360°, lắp MG90S 180° vào GPIO10 (dây không đổi). Trước khi gắn horn: cho servo về 90° (`S3 90` sau khi có firmware mới), gắn horn sao cho đầu hút ở giữa hành trình.
+
+**Firmware:**
+- Bỏ xử lý riêng `kSpinServo` (`servo_joints.cpp:62, 77, 102, 136, 231, 389`, `config.h` mục 3): J5 dùng `S3`, `J`, `JS`, `H`, `REACH`, `LIM 3`, `SETHOME 3` như các khớp khác. Bỏ lệnh `R` và hằng số `kSpin*`.
+- `kServoCfg[3]`: 0–180°, 500/2400 µs (MG90S), home 90°, tốc độ ~90 °/s, gia tốc ~150 °/s² (như cổ tay). Giới hạn thật đặt bằng `LIM 3` sau khi lắp.
+- Sửa mục an toàn trong `CLAUDE.md` và README: bỏ câu "J5 là servo 360° chỉ nhận lệnh `R`".
+
+**App:**
+- LB/RB: giữ thì J5 đổi góc với tốc độ `pad.j5_speed` (°/s, đã có trong `settings.json` = 60), giữ LT thì chậm hơn (`PAD_SLOW["j5"]`, đổi sang °/s). Gửi qua `JS` như các khớp khác. Thay `PAD_SPIN` / lệnh `R` (`main_window.py:27, 970-992, 1937, 2010, 2386-2392`).
+- Hiện lại J5 trong slider và ô giới hạn; dùng `upright.gripper`, `flip.gripper` như khớp khác.
+- `autopick.py`: ghi và phát lại góc J5 (đọc góc thật, không dùng `upright`), xoay J5 trong lúc nhấc lên/di chuyển, xong trước khi hạ.
+- Ngoài J5, không đổi gì khác của tay cầm.
+
+**Xong khi:** biên dịch được; trên tay thật: `S3 0`, `S3 180` quay đúng; LB/RB xoay mượt, thả là đứng; tắt bật lại J5 không giật; `autopick` dạy 1 vật vuông với J5 xoay 45° và phát lại đúng góc.
+
+### Việc 5: chế độ master trong app
+
+**Mục tiêu:** tay lớn chép góc tay master 1:1 cả 5 khớp, không rung khi master đứng yên, an toàn khi bắt đầu và khi mất tín hiệu.
+
+**Giao diện** (card mới "Tay master", chữ tiếng Việt):
+- Nút **"Bắt đầu bắt chước"** / **"Dừng bắt chước"**; đèn trạng thái (xanh = đang bám, vàng = đang đi tới, đỏ = mất tín hiệu/lỗi).
+- Bảng sống: 5 khớp × (số ADC thô, góc master đã đổi), trạng thái nút.
+- Hiệu chỉnh: chọn khớp, **"Ghi điểm 1"**, **"Ghi điểm 2"** (cách dùng bên dưới); nút **"Lưu tư thế bắt đầu"**.
+
+**Hiệu chỉnh 2 điểm mỗi khớp** (Vinh làm, mỗi khớp một lần): đưa khớp tay lớn tới góc A bằng slider, xoay khớp master trùng hướng, bấm Ghi điểm 1; làm lại với góc B cách A ≥ 60°, bấm Ghi điểm 2. App nội suy tuyến tính ADC → góc khớp (chiều ngược tự xử lý vì 2 điểm). Lưu vào `settings.json` khóa `"master"` (mỗi khớp: 2 cặp ADC↔góc; thêm `start_pose`, các tham số lọc). Góc lưu theo cùng hệ góc mà slider dùng, để `upright`/`flip`/`trim` hiện có vẫn áp dụng. **J1:** trước khi hiệu chỉnh và trước mỗi lần dùng, căn vạch dấu đế tay lớn + đế master rồi `Z`; góc J1 = 0 ↔ vạch dấu.
+
+**Lọc** (hằng số ở đầu `main_window.py`): mỗi kênh trung vị 3 mẫu → làm mượt hàm mũ (mặc định 80 ms) → vùng chết có trễ (mặc định 0,5°: chỉ đổi đích khi master lệch > 0,5° so với đích đang giữ). Giới hạn tốc độ và gia tốc theo `SERVO_LIMITS` và tốc độ đế hiện có; đang hút thì nhân hệ số chậm khi hút như tay cầm. Kẹp theo `LIM`.
+
+**Bắt đầu** ("Bắt đầu bắt chước"):
+1. App gửi `MIMIC 1`, chờ dòng `A` hợp lệ (≤ 1 s, nếu không: báo lỗi, không làm gì).
+2. Kiểm tra master đang ở **tư thế bắt đầu** đã lưu (mọi khớp lệch ≤ 10°). Nếu không: báo "Đưa tay master về tư thế bắt đầu", không di chuyển.
+3. Tay lớn đi **chậm** (≤ 20 °/s, mọi khớp tới cùng lúc) tới đúng góc master hiện tại.
+4. Sau đó bám 1:1 bằng `JS` (servo) và lệnh đế kiểu `_pad_base_step` (đích chỉ đi trước ≤ 0,15 s, không gửi đích xa).
+
+**Nút hút:** mỗi lần nhấn (cạnh xuống, chống dội 50 ms; nhấn = ADC < ~1,0 V) đổi U1 ↔ U0.
+
+**Mất tín hiệu / lỗi** (không có dòng `A` hợp lệ quá 300 ms, hoặc `A ERR`): ngừng gửi lệnh chuyển động (tay đứng yên tại chỗ), **giữ nguyên trạng thái hút**, đèn đỏ. Muốn chạy lại phải bấm "Bắt đầu" (đi lại bước 1–4).
+
+**Dừng:** "Dừng bắt chước", nút DỪNG trong app, hoặc nút View tay cầm đều tắt chế độ master (`MIMIC 0`), tay đứng yên, giữ hút. Khi chế độ master bật, các cần/nút di chuyển của tay cầm bị bỏ qua (chỉ View còn tác dụng); tắt master thì tay cầm hoạt động như cũ, không đổi gì.
+
+**Xong khi:**
+1. Không có tay máy: test bằng `win.on_line("A …")` giả (theo mục 6): hiệu chỉnh, bắt đầu, bám, mất tín hiệu, nút hút cho ra đúng lệnh.
+2. Trên tay thật: master đứng yên 10 s → không servo nào nhích (nghe/nhìn); xoay từng khớp master → khớp tay lớn theo, đứng yên lệch ≤ 1° so với master (đo bằng thước đo góc hoặc vạch).
+3. Rút cáp master khi đang hút vật → tay đứng yên, vật không rơi.
+4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-14 — head (Claude desktop) — chốt với Vinh: master là điều khiển chính, Xbox dự phòng không đổi; app tính góc; chép 1:1 cả J4; nút hút bấm đổi trạng thái; J5 đổi sang 180°. Ghi việc 2, 4, 5
 - 2026-12-14 — head (Claude desktop) — đưa context toàn dự án vào `docs/context/`, lập CONTEXT_INDEX (13 mâu thuẫn, 2 lỗi + 4 rủi ro code); ghi phần cứng master đã chốt (ADS1115)
 
 - 2026-12-14 — coder — ghi: 72° tạm hoãn; master dùng chiết áp + 1 nút; danh sách câu hỏi cho head
