@@ -47,7 +47,7 @@
 | M9 | Công cụ nạp | Prompt: arduino-cli | Repo: PlatformIO (pioarduino). Máy này chưa có cả hai | Dùng PlatformIO như repo |
 | M10 | Công tắc hành trình J1 | Context/MACH_DIEN: không homing | Hình 02: công tắc tùy chọn ở **G8** (chân strapping + LED) | Bỏ, hoặc chọn chân khác |
 | M11 | Servo MG90S đã cháy | Context: chưa rõ đã thay | HANDOFF: cổ tay đã thay con mới | Hỏi J5 đã thay chưa (và thay loại nào) |
-| M12 | L4 | ≈ 115 | 114,5 (app) | Dùng 114,5 (đo trong app) |
+| M12 | L4 (trục J4 → miệng giác) | Context ≈ 115; **Vinh 14/12: adapter thay nhanh làm gripper dài thêm 12 mm** → 103,5 + 12 = 115,5 | App/settings: 114,5 (“dài thêm 11 mm”) | Đo lại trên tay thật rồi sửa ô L4 trong app; mỗi gripper một L4 riêng (chỉ ảnh hưởng chế độ Xbox/autopick và tính mô-men J4, không ảnh hưởng chép góc 1:1) |
 | M13 | Tuấn | Context: nhóm 3 người, bạn thứ 3 code tiếp | HANDOFF: "tay máy dùng chung với Tuấn" (chủ repo) | Hỏi Tuấn là ai |
 
 ## 4. Lỗi code đã xác nhận (review 14/12, chưa sửa)
