@@ -1,46 +1,36 @@
-# Granular-jamming gripper v3 (cut 10" latex balloon + dry coffee grounds), ONE printed part (PETG).
-# Reuses the helpers of fusion_magicball.py (same folder): Multiboard snap copied from FULL ASSEMBLE,
-# silicone tube 3x5 pushed THROUGH the body (R10 bend, 8 mm squeeze-seal).
+# Granular-jamming gripper v4 (whole 10" latex balloon + dry coffee grounds), ONE printed part (PETG).
+# Shape asked by the owner (16/12): hollow truncated cone like the suction head, D45 at the bottom,
+# 30 mm tall from just under the tube channel to the cone bottom, then a straight D45 band (zip tie 2).
+# The balloon covers everything below the tube; zip tie 1 on the neck (or the balloon neck is pulled out
+# along the tube and zipped round it). Tube 3x5 sits LOOSE in a D5.8 channel (like the old 4x6 in D7),
+# sealed with glue in the D7 counterbore and/or by the balloon.
 #
-# v3 (review round 2): bead under an 8 mm groove, filter tie groove, core D16 / wall 2, boss clear of the groove.
-# Print SNAP-DOWN (support only under the D60 plate). Fill: ~35 ml coffee in the cut cup (held in a glass),
-# hub cavity filled level with the rim (~66 ml) while upside down, then invert the hub onto the cup and clamp.
-# Jamming is a demo tool: bag D55 is wider than the tray pitch allows (neighbour face ~24 mm from the axis).
-# Why v2 (review 15/12): a whole 10" balloon hung from a neck clamp leaves ~100 mm of empty latex above
-# the coffee, and the old D70 bell mouth was wider than the balloon (relaxed D ~55) so it never backed the bag.
-# Now the balloon is CUT (~90 mm from the tip) and its cut edge is clamped on a D55 groove of a skirt whose
-# outside matches the balloon. The coffee fills the skirt + a soft cap below the rim.
-#
-#   z = 0 : snap mating face. Top plate + rounded lip D60 (z -9..2), outside the membrane.
-#   z -17..-9 : clamp groove, root D55 (2 rubber bands + wide zip tie), bead D58.5 below it.
-#   skirt OD55 / ID51 down to a full-round rim at z -35.
-#   core D16 hangs from the plate: solid around the tube seal, then a filter basket (wrap coffee filter paper).
-# Units: mm.
+#   z = 0 : snap mating face. Solid neck D26 z -8.5..2 with the horizontal tube channel at z -5.
+#   Tube stops on a shoulder near the axis; a D3 hole drops into a short filter basket under the roof.
+#   cone: outer D26 at z -8.5 -> D45 at z -38.5, wall 2.4; band D45 z -38.5..-48.5 with a round bead.
+# Reuses helpers of fusion_magicball.py (snap copy, cyl, cylx, _new_comp, _add, _y_up). Units: mm.
 import math
 import adsk.core, adsk.fusion
 
 exec(open('D:/Robot arm/robot-arm/docs/context/hinh/src/fusion_magicball.py', encoding='utf-8').read(), globals())
 
-COMP_JAM = 'Jamming v2 - than 1 chi tiet'
-OLD_COMPS = ('Jamming - than + chuong',)
+COMP_JAM = 'Jamming v4 - non cut'
+OLD_COMPS = ('Jamming - than + chuong', 'Jamming v2 - than 1 chi tiet')
 
 TOP_Z = 2.0
-LIP = (-9.0, 2.0, 60.0, 1.5)        # z range, outer D, edge round radius
-GROOVE = (-17.0, -9.0, 55.0)        # z range (8 mm: 2 bands + zip tie), root D (= balloon relaxed D0 = 2*W/pi)
-BEAD = (-19.0, -17.0, 58.5)         # lower flank of the groove so the clamp cannot slide; 45 deg chamfer below
-SKIRT = (-35.0, 55.0, 51.0)         # rim z, outer D (= groove root), inner D
-CORE_D = 16.0
-FILTER_GROOVE = (-22.25, -20.75, 14.0)  # thread groove to tie the filter-paper sock
-ROOF_Z, LIP_ID = -1.0, 55.0         # roof z -1..2; lip ring r27.5..30 (saves ~15 g vs a solid plate)
-BOSS_D = 10.0                       # around the side-entry channel
-TUBE_Z = -3.5                       # side entry centre (counterbore -7..0, boss -8.5..1.5, groove top -9)
-BEND_R = 10.0
-SEAL_D, SEAL_L = 4.8, 8.0           # print a test coupon: bore must grip the 5 mm tube
-SHOULDER = (-24.0, -23.0, 3.2)      # tube end stops on this step (seal -23..-15)
-CHAMBER = (-31.0, -24.0, 12.0)      # filter basket inside
-BASKET_BOTTOM = -32.0
-HOLE_ROWS, HOLE_D = (-25.0, -27.5, -30.0), 2.0
-NECK_D = LIP[2]                     # used by tube_path(): side entry starts at the lip surface
+NECK_D = 26.0
+TUBE_Z = -5.0                 # horizontal tube axis
+TUBE_HOLE = 5.8               # loose bore for tube OD 5 (owner: 5.7-5.9)
+TUBE_STOP_X = 2.0             # tube end face (shoulder) this far from the axis
+CBORE = (7.0, 3.0)            # glue counterbore at the entry: D, depth
+CONE_TOP = TUBE_Z - TUBE_HOLE / 2 - 0.6        # just under the tube channel wall
+CONE_H, CONE_D, WALL = 30.0, 45.0, 2.4
+BAND_H = 10.0                                  # straight band for zip tie 2
+BEAD_R = 1.2                                   # round bead at the band bottom (zip cannot slide off)
+ROOF_T = 1.8                                   # roof under the tube channel
+BASKET = (12.0, 6.0, 1.5)                      # D, height under the roof, wall
+BASKET_HOLES = (8, 2.0)                        # radial holes: count, D
+FILTER_GROOVE = (10.5, 1.0)                    # thread groove on the basket: root D, width
 
 
 def torus(r, z, rminor):
@@ -51,48 +41,56 @@ def torus(r, z, rminor):
     return t
 
 
+def cone(z0, z1, r0, r1):
+    return tb.createCylinderOrCone(P(0, 0, z0), r0 / 10, P(0, 0, z1), r1 / 10)
+
+
+def zs():
+    z_ct = CONE_TOP
+    return z_ct, z_ct - CONE_H, z_ct - CONE_H - BAND_H, z_ct - ROOF_T
+
+
 def make_hub():
-    z0, z1, d, rr = LIP
-    R = d / 2
-    # rounded lip band: core + cylinder + two tori on the outer edges
-    body = cyl(0, 0, z0, z1, d - 2 * rr)
-    bool_(body, cyl(0, 0, z0 + rr, z1 - rr, d), UNION)
-    bool_(body, torus(R - rr, z0 + rr, rr), UNION)
-    bool_(body, torus(R - rr, z1 - rr, rr), UNION)
-    bool_(body, cyl(0, 0, z0 - 0.01, ROOF_Z, LIP_ID), DIFF)                 # hollow lip: roof + ring only
-    # groove ring + skirt with a full-round rim
-    rim_z, so, si = SKIRT
-    bool_(body, cyl(0, 0, GROOVE[0], z0 + 0.01, GROOVE[2]), UNION)
-    bool_(body, cyl(0, 0, rim_z, GROOVE[0] + 0.01, so), UNION)
-    bool_(body, cyl(0, 0, BEAD[0], BEAD[1] + 0.01, BEAD[2]), UNION)
-    rb = (BEAD[2] - so) / 2
-    bool_(body, tb.createCylinderOrCone(P(0, 0, BEAD[0] - rb), so / 20, P(0, 0, BEAD[0] + 0.01), BEAD[2] / 20), UNION)
-    bool_(body, cyl(0, 0, rim_z - 2, z0, si), DIFF)                       # hollow skirt
-    bool_(body, torus((so + si) / 4, rim_z, (so - si) / 4), UNION)          # rim round
-    bool_(body, cyl(0, 0, rim_z - 5, rim_z, so + 2), DIFF)                  # keep exact rim height
-    bool_(body, torus((so + si) / 4, rim_z, (so - si) / 4), UNION)
-    # core: solid around the seal, then the filter basket
-    bool_(body, cyl(0, 0, BASKET_BOTTOM, ROOF_Z + 0.01, CORE_D), UNION)
-    bool_(body, cylx(0, R - 0.5, 0, TUBE_Z, BOSS_D), UNION)                 # solid boss around the side entry
-    bool_(body, get_snap(), UNION)          # snap first, the channel is cut through its embedded part
-    for seg in tube_path(BEND_D):
-        bool_(body, seg, DIFF)
-    bool_(body, cyl(0, 0, SHOULDER[1] - 0.01, SHOULDER[1] + SEAL_L, SEAL_D), DIFF)
-    bool_(body, cyl(0, 0, SHOULDER[0] - 0.01, SHOULDER[1] + 0.01, SHOULDER[2]), DIFF)
-    bool_(body, cyl(0, 0, CHAMBER[0], CHAMBER[1], CHAMBER[2]), DIFF)
-    bool_(body, cylx(NECK_D / 2 - 2.0, NECK_D / 2 + 1, 0, TUBE_Z, 7.0), DIFF)   # sealant counterbore
-    ft = cyl(0, 0, FILTER_GROOVE[0], FILTER_GROOVE[1], CORE_D + 2)
-    bool_(ft, cyl(0, 0, FILTER_GROOVE[0] - 1, FILTER_GROOVE[1] + 1, FILTER_GROOVE[2]), DIFF)
-    bool_(body, ft, DIFF)
-    for i, zz in enumerate(HOLE_ROWS):
-        for k in range(8):
-            a = math.radians(k * 45 + (22.5 if i == 1 else 0))
-            bool_(body, tb.createCylinderOrCone(P(0, 0, zz), HOLE_D / 20,
-                                                P(10 * math.cos(a), 10 * math.sin(a), zz), HOLE_D / 20), DIFF)
+    z_ct, z_cb, z_bb, z_roof = zs()
+    R0, R1 = NECK_D / 2, CONE_D / 2
+    body = cyl(0, 0, z_ct, TOP_Z, NECK_D)
+    bool_(body, cone(z_cb, z_ct + 0.01, R1, R0), UNION)
+    bool_(body, cyl(0, 0, z_bb, z_cb + 0.01, CONE_D), UNION)
+    bool_(body, torus(R1, z_bb + BEAD_R, BEAD_R), UNION)
+    bool_(body, cyl(0, 0, z_bb - 3, z_bb, CONE_D + 6), DIFF)
+    # hollow: inner cone parallel to the outer one, roof under the tube channel
+    slope = (R1 - R0) / CONE_H
+    w = WALL * math.sqrt(1 + slope ** 2)
+    ri_roof = R0 + slope * (z_ct - z_roof) - w
+    bool_(body, cone(z_cb - 0.01, z_roof, R1 - w, ri_roof), DIFF)
+    bool_(body, cyl(0, 0, z_bb - 1, z_cb, 2 * (R1 - WALL)), DIFF)
+    # short filter basket under the roof, thread groove at the top, one row of holes, 4 floor holes
+    bd, bh, bw = BASKET
+    bool_(body, cyl(0, 0, z_roof - bh, z_roof + 0.01, bd), UNION)
+    bool_(body, cyl(0, 0, z_roof - bh + 1.0, z_roof + 0.01, bd - 2 * bw), DIFF)
+    g = cyl(0, 0, z_roof - 1.0 - FILTER_GROOVE[1], z_roof - 1.0, bd + 2)
+    bool_(g, cyl(0, 0, z_roof - 3, z_roof, FILTER_GROOVE[0]), DIFF)
+    bool_(body, g, DIFF)
+    zh = z_roof - bh + 2.2
+    n, hd = BASKET_HOLES
+    for k in range(n):
+        a = math.radians(k * 360.0 / n)
+        bool_(body, tb.createCylinderOrCone(P(0, 0, zh), hd / 20, P(bd * math.cos(a), bd * math.sin(a), zh), hd / 20), DIFF)
     for k in range(4):
         a = math.radians(k * 90 + 45)
-        bool_(body, cyl(3.5 * math.cos(a), 3.5 * math.sin(a), BASKET_BOTTOM - 1, CHAMBER[0] + 0.5, HOLE_D), DIFF)
+        bool_(body, cyl(2.5 * math.cos(a), 2.5 * math.sin(a), z_roof - bh - 1, z_roof - bh + 1.01, 1.5), DIFF)
+    # snap, then the air path: loose tube bore -> shoulder -> D3.2 to the axis -> D3 down into the basket
+    bool_(body, get_snap(), UNION)
+    bool_(body, cylx(TUBE_STOP_X, R0 + 1, 0, TUBE_Z, TUBE_HOLE), DIFF)
+    bool_(body, cylx(-1.6, TUBE_STOP_X + 0.01, 0, TUBE_Z, 3.2), DIFF)
+    bool_(body, cyl(0, 0, z_roof - bh + 1.0, TUBE_Z, 3.0), DIFF)
+    bool_(body, cylx(R0 - CBORE[1], R0 + 1, 0, TUBE_Z, CBORE[0]), DIFF)
     return body
+
+
+def tube_model():
+    """Silicone tube 3x5 (visual only): from 15 mm outside to the shoulder."""
+    return cylx(TUBE_STOP_X, NECK_D / 2 + 15, 0, TUBE_Z, 5.0)
 
 
 def _remove_old(root):
@@ -105,30 +103,26 @@ def build_jamming(dx=-110.0, dz=-40.0):
     d = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
     _remove_old(d.rootComponent)
     occ = _new_comp(d.rootComponent, COMP_JAM)
-    dy = -SKIRT[0] + 2.0
-    _add(occ.component, d, [('Than jamming v2 (in PETG, infill 100%)', _y_up(make_hub(), dx, dy, dz)),
+    dy = -zs()[2] + 1.0
+    _add(occ.component, d, [('Than jamming v4 (in PETG)', _y_up(make_hub(), dx, dy, dz)),
                             ('Ong silicone 3x5 (mo phong, khong in)', _y_up(tube_model(), dx, dy, dz))])
-    print('built jamming v2')
+    print('built jamming v4')
 
 
 def check_jamming():
-    hub = make_hub()
-    tube = tube_model()
-    vol = lambda b: b.volume * 1000
-    print('hub volume %.0f mm3, lumps %d' % (vol(hub), hub.lumps.count))
-    t = tb.copy(tube)
-    bool_(t, tb.copy(hub), adsk.fusion.BooleanTypes.IntersectionBooleanType)
-    print('tube x hub overlap %.1f mm3 (expect squeeze seal only)' % vol(t))
-
+    hub, tube = make_hub(), tube_model()
     def solid(x, y, z):
         return hub.pointContainment(P(x, y, z)) == adsk.fusion.PointContainment.PointInsidePointContainment
-    print('groove root r27.5 z-12 solid:', solid(27.3, 0, -12), '| r27.7 empty:', not solid(27.7, 0, -12))
-    print('skirt wall r26.7 z-25 solid:', solid(0, 26.7, -25), '| inside r24 z-25 empty:', not solid(0, 24, -25))
-    print('rim z-35.5 r26.75 solid:', solid(0, 26.75, -35.5), '| z-36.3 empty:', not solid(0, 26.75, -36.3), '| roof z0 r20 solid:', solid(0, 20, 0), '| under roof z-4 r20 empty:', not solid(0, 20, -4))
-    print('lip r29.8 z-3 solid:', solid(0, 29.8, -3), '| plate top z1.5 r20 solid:', solid(0, 20, 1.5))
-    print('basket hollow z-26 r3:', not solid(3, 0, -26), '| basket holes open r8.5 z-24:', not solid(8.5, 0, -25))
-    print('seal wall r2.5 z-18 solid:', solid(2.5, 0, -19), '| chamber roof tube end z-23')
-    # coffee volume = skirt inside below the plate minus the core, plus a cap ~20 mm below the rim
-    v_cav = (math.pi * (SKIRT[2] / 2) ** 2 * (LIP[0] - SKIRT[0]) + math.pi * (LIP_ID / 2) ** 2 * (ROOF_Z - LIP[0])
-             - math.pi * (CORE_D / 2) ** 2 * (ROOF_Z - BASKET_BOTTOM))
-    print('cavity under the roof to the rim %.0f ml (fill: ~35 ml in the cut cup + hub cavity full)' % (v_cav / 1000))
+    z_ct, z_cb, z_bb, z_roof = zs()
+    print('hub %.1f cm3 = %.0f g PETG (100%%), lumps %d' % (hub.volume, hub.volume * 1.27, hub.lumps.count))
+    t = tb.copy(tube)
+    bool_(t, tb.copy(hub), adsk.fusion.BooleanTypes.IntersectionBooleanType)
+    print('tube x hub overlap %.2f mm3 (expect 0: loose fit)' % (t.volume * 1000))
+    print('cone top z %.1f, cone bottom z %.1f, band bottom z %.1f; cone height %.1f' % (z_ct, z_cb, z_bb, z_ct - z_cb))
+    print('cone bottom outer: r22.4 solid %s, r22.6 empty %s' % (solid(0, 22.4, z_cb + 0.3), not solid(0, 22.6, z_cb + 0.3)))
+    print('band r21.5 solid %s | inside r19 empty %s | bead r23.5 solid %s' % (solid(0, 21.5, z_cb - 5), not solid(0, 19, z_cb - 5), solid(0, 23.5, z_bb + BEAD_R)))
+    rmid = 13 + 9.5 * (z_ct + 20) / CONE_H
+    print('cone at z-20: outer r%.1f; r%.1f solid %s; r%.1f empty %s' % (rmid, rmid - 1.2, solid(0, rmid - 1.2, -20), rmid - 3.5, not solid(0, rmid - 3.5, -20)))
+    print('roof r8 solid %s | tube bore x8 empty %s | shoulder x1 z%.1f solid %s | entry cbore x12 r3.2 empty %s' % (solid(0, 8, z_roof + 0.9), not solid(8, 0, TUBE_Z), TUBE_Z - 2.2, solid(1.0, 0, TUBE_Z - 2.2), not solid(12, 3.2, TUBE_Z)))
+    print('drop hole empty %s | basket inside empty %s | basket hole r5.5 empty %s | groove r5.5 empty %s' % (not solid(0, 0, z_roof - 0.5), not solid(2.5, 0, z_roof - 3), not solid(5.5, 0, z_roof - BASKET[1] + 2.2), not solid(0, 5.6, z_roof - 1.5)))
+    print('snap face to band bottom %.1f mm' % (-z_bb))

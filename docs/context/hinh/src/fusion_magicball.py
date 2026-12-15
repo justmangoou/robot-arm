@@ -158,8 +158,8 @@ OUTLET_ANG = (45, 135, 225, 315)
 AX_GROOVE = (1.5, 1.0)         # axial air grooves (width, depth) on the disc between pin ring and inner groove
 TUBE_Z = -2.0      # tube centre height at the side entry (above the groove at -7..-10)
 BEND_R = 10.0      # bend radius on the tube centreline (same as suction head v3)
-BEND_D = 5.6       # loose channel along the bend so the tube can be pushed through
-SEAL_D = 4.8       # tight bore: tube OD 5.0 squeezed (print a test coupon first)
+BEND_D = 5.8       # loose channel (owner 16/12: tube 3x5 in a D5.7-5.9 hole, sealed with glue / balloon)
+SEAL_D = 5.8       # no squeeze seal any more: same loose bore down to the shoulder
 SEAL_L = 8.0
 TUBE_OUT = 0.0     # tube ends inside the body, on the shoulder
 
