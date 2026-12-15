@@ -214,7 +214,7 @@ def model():
           along(face, a, th, th + 2.3, 6.25),                                    # room for the M7 nut
           obox(add(add(face, t, -7.8), a, th / 2), t, w, 2.0, 2.8, th + 0.4),    # anti-rotation tab slot
           obox(add(add(face, t, 12.75), a, sum(lug_a) / 2), t, w, 11.5, 16.5, lug_a[1] - lug_a[0]))  # lug exit
-        d(pr[child], along(face, a, th + 0.4, th + 3.0, 6.25),                   # nut counterbore
+        d(pr[child], along(face, a, th + 0.4, th + 3.0, 6.5),                    # nut counterbore D13 (nut corners D11.55)
           along(face, a, th + 2.9, 7.6, 3.75),                                   # journal on the bushing tip
           along(face, a, 7.5, SHAFT + 0.6, 3.125))                               # keyed bore
         u(pr[child], obox(add(face, a, (13 + SHAFT + 0.6) / 2), a, t, SHAFT + 0.6 - 13, 0.5, 6.4))   # rib
