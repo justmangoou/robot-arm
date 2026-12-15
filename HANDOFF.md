@@ -302,6 +302,7 @@ Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thậ
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-15 — head (Claude desktop) — mô hình chiết áp WH148 trong tay mimic vẽ lại theo datasheet (thân Ø17 × 9,2, vấu r 7,8, ren M7 × 7, đai ốc lục giác 10, trục Ø6 khía 18T dài 20, rãnh xẻ 1 × 8, 3 chân bước 5 dài tới 16,5 từ tâm); hốc chiết áp Ø17,4, rãnh chân rộng 16,5. FULL ASSEMBLE chưa Save
 - 2026-12-15 — head (Claude desktop) — tay mimic v4: chặn cứng theo CAD tay lớn (tay lớn chạm J2 −128/+71, J3 ±110, J4 −29) → mimic dừng ở J2 −120/+68, J3 ±107, J4 −27; khoét 3 mm quanh chân chiết áp trên cả tầm quay; lỗ công tắc 19,3 × 13,3; rãnh dây J1 về hộp. FULL ASSEMBLE chưa Save
 - 2026-12-14 — head (Claude desktop) — tay mimic v4: đế tròn Ø90 + hộp công tắc/giắc 8P, bỏ pulley và chân sao, khâu đặc, tay cầm trụ Ø18 × 30; J5 lệch +11 mm theo Z để cổ tay không chạm khâu 2; chốt chặn J4 ở −55°. Không va chạm, lắp/tháo được cả 5 khớp. FULL ASSEMBLE chưa Save
 - 2026-12-14 — head (Claude desktop) — tay mimic v3 = tay lớn thu 1:2, 6 part (De, Joint 1–5), chiết áp bắt kiểu v2cd; rãnh trục song song hàng chân ở giữa hành trình (Vinh xác nhận). Tầm khớp như tay lớn: J2 −90…+70°, J3 ±90°, J4 −30…+90°. FULL ASSEMBLE chưa Save

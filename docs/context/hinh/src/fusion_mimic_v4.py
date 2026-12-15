@@ -116,18 +116,40 @@ def hull(c0, r0, c1, r1, z0, z1):
     return u(quad, cz(c0[0], c0[1], z0, z1, r0), cz(c1[0], c1[1], z0, z1, r1))
 
 
-def pot_body(face, a, t, th=3.0):
-    """One body: WH148 body + tab + bushing + M7 nut + lugs + 20 mm split shaft."""
+# WH148 B10K per datasheet: case D17 x 6.2 + rear wafer 3.0 (9.2 total), anti-rotation tab at r 7.8 opposite the
+# terminals, bushing M7x0.75 x 7, shaft D6 knurled 18T, L = 20 from the case face, split slot 1 x 8 at the tip,
+# 3 terminals 1.0 wide at 5 mm pitch reaching 12.5 + 4 = 16.5 from the axis, terminal plane 1.9 from the back.
+POT_L, POT_R = 9.2, 8.5
+
+
+def hexnut(face, a, t, s0, s1, af=10.0):
     w = cross(a, t)
-    b = along(face, a, -7, 0, 8.5)
-    back = add(face, a, -6.5)
-    u(b, obox(add(add(face, t, -7.9), a, 0.75), t, w, 1.2, 2.4, 1.5),
-      d(along(face, a, 0, 7, 3.5), along(face, a, -0.1, 7.1, 3.0)),
-      d(along(face, a, th, th + 2, 5.75), along(face, a, th - 0.1, th + 2.1, 3.5)),
-      obox(add(back, t, 10), t, w, 6, 12, 1),
-      *[obox(add(add(back, t, 15), w, 5 * k), t, w, 4, 1.2, 0.6) for k in (-1, 0, 1)],
-      d(along(face, a, 0, SHAFT, 3.0), obox(add(face, a, SHAFT - 4), a, t, 8.2, 1.0, 6.6)))
-    return b
+    c = add(face, a, (s0 + s1) / 2)
+    n = obox(c, t, w, af, 2 * af, s1 - s0)
+    for k in (1, 2):
+        g = math.radians(60 * k)
+        dirn = tuple(math.cos(g) * t[i] + math.sin(g) * w[i] for i in range(3))
+        tb.booleanOperation(n, obox(c, dirn, cross(a, dirn), af, 2 * af, s1 - s0), INTER)
+    return d(n, along(face, a, s0 - 0.1, s1 + 0.1, 3.5))
+
+
+def pot_body(face, a, t, th=3.0):
+    """One body: WH148 case + wafer + tab + terminals + M7 bushing + hex nut + knurled split shaft."""
+    w = cross(a, t)
+    b = along(face, a, -6.2, 0, POT_R)                                           # metal case
+    u(b, along(face, a, -POT_L, -6.2, 8.2),                                      # rear wafer
+      obox(add(add(face, a, -POT_L + 1.5), t, 9.75), t, w, 5.5, 15, 3.0),        # terminal block
+      obox(add(add(face, t, -7.8), a, 0.75), t, w, 1.2, 2.0, 1.5),               # anti-rotation tab
+      d(along(face, a, 0, 7, 3.5), along(face, a, -0.1, 7.1, 3.0)),              # M7 bushing
+      hexnut(face, a, t, th, th + 2),
+      *[obox(add(add(add(face, a, -POT_L + 1.9), t, 14.5), w, 5 * k), t, w, 4, 1.0, 0.5) for k in (-1, 0, 1)])
+    sh = along(face, a, 0, SHAFT, 3.0)
+    for k in range(18):                                                          # 18T knurl
+        g = math.radians(k * 20 + 10)
+        rad = tuple(math.cos(g) * t[i] + math.sin(g) * w[i] for i in range(3))
+        d(sh, obox(add(add(face, a, (9 + SHAFT) / 2 + 0.1), rad, 3.0), rad, cross(a, rad), 0.8, 0.7, SHAFT - 9))
+    d(sh, obox(add(face, a, SHAFT - 4 + 0.1), a, t, 8.2, 1.0, 6.6))             # split slot, parallel to terminals
+    return u(b, sh)
 
 
 def stop_pin(jy, n_rest, lim, R, rp, rho, z0, z1):
@@ -143,8 +165,8 @@ def model():
     # ---- base: disc D90 + switch box at -X, hollow from below --------------------------------------------------
     de = u(cy(0, 0, 0, 12, 45), cy(0, 0, 12, 19.5, 13), box(-78, -35, 0, 22, -21, 21))
     d(de, cy(0, 0, -0.1, 8, 37), box(-75, -36, -0.1, 19, -18, 18),           # cavity: weights + wires
-      box(-19, -7, -0.1, 11, -7, 7),                                         # J1 lugs (pot goes in from below)
-      box(-38, -7, 7, 11, -6, 6),                                            # J1 wire channel along the ceiling to the box
+      box(-19, -7, -0.1, 11, -8.5, 8.5),                                         # J1 lugs (pot goes in from below)
+      box(-38, -7, 7, 11, -7, 7),                                            # J1 wire channel along the ceiling to the box
       box(-72.65, -53.35, 18.9, 22.1, -6.65, 6.65),                          # switch cut-out 19.3 x 13.3
       cy(-44, 0, 18.9, 22.1, 5),                                             # cable from the arm comes in here
       box(-78.1, -74.9, 4.5, 11.5, -12, 12),                                 # JST-XH 8P window (back)
@@ -152,7 +174,7 @@ def model():
       *[cy(41 * math.cos(math.radians(a)), 41 * math.sin(math.radians(a)), -0.1, 1, 4.2) for a in (45, 135, 225, 315)])
     pr['De'] = de
     # ---- shoulder: turntable + neck + column to the J2 hub (all on the -Z side above y 38) ----------------------
-    sh = u(cy(0, 0, 20, 26, 16.5), cy(0, 0, 26, 37.6, 6.5), hull((0, 33), 13, (0, J2), 12.5, -11, -0.5))
+    sh = u(cy(0, 0, 20, 26, 16.5), cy(0, 0, 26, 37.6, 6.5), hull((0, 33), 13, (0, J2), 12.5, -12.9, -0.5))
     d(sh, box(12.5, 16.6, 25.4, 26.1, -0.6, 0.6))                                # zero mark on the turntable (+X)
     u(sh, stop_pin(J2, 180, LIM['J2'][1] - 3, 12.5, 2.5, 16, -0.6, 6))             # J2 stop, leaning back
     pr['Joint 1'] = sh
@@ -169,9 +191,9 @@ def model():
         ang += 2
     # ---- L2: J3 -> J4, -Z side; shaft covers at both ends; stop pin for J4 pitching down ------------------------
     pr['Joint 3'] = u(hull((0, J3), 10.5, (0, J4), 10.5, -10, -0.3), cz(0, J3, -17.5, -9, 7),
-                      cz(0, J4, -17.5, -9, 7), stop_pin(J4, -90, LIM['J4'][0] + 2, 10.5, 2.5, 15, -0.4, 6))
+                      cz(0, J4, -17.5, -9, 7), stop_pin(J4, -90, LIM['J4'][0] + 3.5, 10.5, 2.5, 15, -0.4, 6))
     # ---- wrist: J4 hub + plate + J5 housing (axis X at y J4, z ZG) ---------------------------------------------
-    pr['Joint 4'] = u(hull((0, J4), 10.5, (18, J4), 10, 0.5, 12.5), cx(J4, ZG, 12, 30, 10.5))
+    pr['Joint 4'] = u(hull((0, J4), 10.5, (18, J4), 10, 0.5, 12.9), cx(J4, ZG, 12, 30, 10.5))
     # ---- J5 grip: D18 x 30, knurled, pointer ridge on top ------------------------------------------------------
     gr = u(cx(J4, ZG, 30.4, 60.4, 9), box(31.5, 59.5, J4 + 8, J4 + 10, ZG - 0.9, ZG + 0.9))
     for k in range(18):
@@ -187,18 +209,18 @@ def model():
         w = cross(a, t)
         lug_a = (-30, -5) if tag == 'J1' else (-30, 0.2)
         d(pr[holder],
-          along(face, a, -30, 0.0, 8.9),                                         # pot body seat, open behind
+          along(face, a, -30, 0.0, 8.7),                                         # pot body seat D17.4, open behind
           along(face, a, -0.1, th + 0.1, 3.75),                                  # bushing hole
           along(face, a, th, th + 2.3, 6.25),                                    # room for the M7 nut
-          obox(add(add(face, t, -7.9), a, th / 2), t, w, 2.0, 3.0, th + 0.4),    # anti-rotation tab slot
-          obox(add(add(face, t, 12.75), a, sum(lug_a) / 2), t, w, 11.5, 13, lug_a[1] - lug_a[0]))  # lug exit
+          obox(add(add(face, t, -7.8), a, th / 2), t, w, 2.0, 2.8, th + 0.4),    # anti-rotation tab slot
+          obox(add(add(face, t, 12.75), a, sum(lug_a) / 2), t, w, 11.5, 16.5, lug_a[1] - lug_a[0]))  # lug exit
         d(pr[child], along(face, a, th + 0.4, th + 3.0, 6.25),                   # nut counterbore
           along(face, a, th + 2.9, 7.6, 3.75),                                   # journal on the bushing tip
           along(face, a, 7.5, SHAFT + 0.6, 3.125))                               # keyed bore
         u(pr[child], obox(add(face, a, (13 + SHAFT + 0.6) / 2), a, t, SHAFT + 0.6 - 13, 0.5, 6.4))   # rib
         pots[tag] = (holder, pot_body(face, a, t, th))
     # J5 pot drops into the housing from the top (+Y), lugs up; tab slot below opens into the U-slot
-    d(pr['Joint 4'], box(19.4, 27, J4, J4 + 15, ZG - 8.9, ZG + 8.9), box(26.9, 30.1, J4, J4 + 15, ZG - 3.75, ZG + 3.75),
+    d(pr['Joint 4'], box(17.4, 27, J4, J4 + 15, ZG - 8.9, ZG + 8.9), box(26.9, 30.1, J4, J4 + 15, ZG - 3.75, ZG + 3.75),
       box(26.9, 30.1, J4 - 8.9, J4, ZG - 1.5, ZG + 1.5))
     # wire room: 3 mm around the lugs, cut from the holder and from everything the lugs sweep past in the joint's range
     for tag, holder, other, jy, lo, hi in (('J2', 'Joint 1', 'Joint 2', J2, -LIM['J2'][1], -LIM['J2'][0]),
