@@ -1,24 +1,31 @@
-# Origami "magic-ball" gripper for the robot arm (Li et al., ICRA 2019, scaled 0.72).
+# Origami "magic-ball" gripper v2 for the robot arm (Li et al., ICRA 2019), sized for a 10" latex balloon.
 # Builds two components in the ACTIVE design:
-#   1. "Magic ball - tam gap": the flat crease sheet, split in 2 halves (fits a 256 mm bed).
-#      Bottom layer CREASE_T (1 print layer) everywhere = hinges; panels add PANEL_T on top.
+#   1. "Magic ball - tam gap": the flat crease sheet, ONE piece (fits a 256 mm bed) with a creased overlap.
+#      3 print layers of 0.2: bottom panels (gapped at creases) / continuous hinge / top panels (gapped).
 #   2. "Magic ball - than gripper": connector body with the Multiboard snap copied from
-#      FULL ASSEMBLE > Dau hut J5 luon ong > Platform snap dau hut, a hose barb, balloon groove,
-#      air holes and a base disc that stops the skeleton collar.
+#      FULL ASSEMBLE > Dau hut J5 luon ong > Platform snap dau hut, silicone tube pushed through,
+#      outer-skin groove, pin ring holding the frame top, lower disc with the inner-skin groove + air grooves.
+# v4 (review round 3): 4 rows + 4 mm top tab (5th row hit the neck clamp), disc D20 / inner groove D17,
+#      domed pins to r18.5 (wrap one turn of thread round the pins outside the sheet), seam-edge half holes.
+# v3 (review round 2): 14 columns (bell clears tray neighbours), pin ring instead of a gathered collar,
+#      balloon tip cut off and clamped on the lower disc (sets skin length, no glue), panels trimmed at the ends.
+#      Slicer: set solid-infill direction 22.5 deg so no crease runs along the hinge layer's beads.
+# Why v2 (review 15/12): at A = 21.75 the bell needs ~240 mm of skin girth and ~255 mm of double-layer length;
+# a 10" balloon has ~175 / ~200 mm. A = 15 needs ~156 / ~178 mm. The egg (D49) is left to the suction cup.
 # Run build() to (re)create, check() to measure. Units in code: mm, converted to cm for the API.
 import math
 import adsk.core, adsk.fusion
 
 # ---------------- parameters (mm) ----------------
-A = 21.75          # waterbomb unit square side (paper: 30 mm, scale 0.72)
-COLS = 16          # columns around the tube (paper: 16)
-ROWS = 5           # rows high (paper: 5)
-HALF_COLS = 8      # columns per printed half
-CREASE_T = 0.2     # hinge thickness = 1 layer @0.2
-PANEL_T = 0.2      # extra panel thickness = 1 more layer (panel total 0.4)
-CREASE_W = 1.0     # hinge gap width
-HOLE_D = 1.5       # stress-relief hole at crease vertices
-TAB_W = 5.0        # glue tab on the left end of each half (plain, no creases)
+A = 15.0           # waterbomb unit square side (paper: 30 mm)
+COLS = 14          # columns around (paper: 16). 14 keeps the rest bell <= ~D44 so it clears tray neighbours (pitch 36.6)
+ROWS = 4           # rows of squares (paper: 5). v4: the 5th row hit the neck/skin clamp; frame is held on line y = ROWS*A
+TOP_TAB = 4.0      # plain strip above the pin line y = ROWS*A (no creases)
+LAYER = 0.2        # print layer height
+GAP = 1.6          # panel gap over each crease, both faces (fold limit ~139 deg)
+HOLE_D = 2.0       # stress-relief hole at crease vertices (also pin holes for the seam)
+PANEL_EDGE = 1.5   # no panel within this of the sheet ends (avoids slivers)
+OVERLAP = A / 2 + 2.0  # creased overlap at the seam: the x = A/2 hole line exists on BOTH ends -> 7 pin holes line up
 
 SNAP_DOC = 'FULL ASSEMBLE'
 SNAP_COMP = 'Platform snap dau hut'
@@ -61,10 +68,9 @@ DIFF = adsk.fusion.BooleanTypes.DifferenceBooleanType
 
 # ---------------- crease geometry ----------------
 def crease_segments(x_lo, x_hi):
-    """All crease segments (x0,y0,x1,y1) of the full tube pattern clipped to [x_lo, x_hi]."""
+    """All crease segments (x0,y0,x1,y1) of the periodic tube pattern clipped to [x_lo, x_hi]."""
     segs = []
-    H = ROWS * A
-    for r in range(1, ROWS):                       # horizontal row lines (not the sheet edges)
+    for r in range(1, ROWS + 1):                   # horizontal row lines incl. the pin line under the top tab
         segs.append((x_lo, r * A, x_hi, r * A))
     for r in range(ROWS):
         y0, y1 = r * A, (r + 1) * A
@@ -101,57 +107,61 @@ def clip(ax, ay, bx, by, x_lo, x_hi):
 
 
 def vertices(x_lo, x_hi):
+    """Crease vertices strictly inside the sheet (edge vertices would cut the outline)."""
     pts = set()
-    for r in range(ROWS + 1):
-        for k in range(-2, 2 * COLS + 4):
-            for off in (0, A / 2):
-                x = off + k * A / 2
-                if x_lo + 1 < x < x_hi - 1 and 0 < r < ROWS:
-                    pts.add((round(x, 3), round(r * A, 3)))
+    for r in range(1, ROWS + 1):
+        for k in range(-2, 4 * COLS + 4):
+            x = k * A / 2
+            if x_lo + 1 < x < x_hi - 1:
+                pts.add((round(x, 3), round(r * A, 3)))
     for r in range(ROWS):
         off = (r % 2) * A / 2
-        for k in range(-2, COLS + 2):
+        for k in range(-2, COLS + 3):
             x = off + k * A + A / 2
             if x_lo + 1 < x < x_hi - 1:
                 pts.add((round(x, 3), round(r * A + A / 2, 3)))
     return sorted(pts)
 
 
-def make_half(idx):
-    """Half idx (0/1) covers columns [idx*HALF_COLS, (idx+1)*HALF_COLS) plus a glue tab on its left."""
-    x_lo = idx * HALF_COLS * A
-    x_hi = x_lo + HALF_COLS * A
-    H = ROWS * A
-    t_total = CREASE_T + PANEL_T
-    base = obox((x_lo - TAB_W + x_hi) / 2, H / 2, CREASE_T / 2, 1, 0, x_hi - x_lo + TAB_W, H, CREASE_T)
-    panel = obox((x_lo + x_hi) / 2, H / 2, CREASE_T + PANEL_T / 2, 1, 0, x_hi - x_lo, H, PANEL_T)
-    tab = obox(x_lo - TAB_W / 2, H / 2, CREASE_T + PANEL_T / 2, 1, 0, TAB_W, H, PANEL_T)
-    for (ax, ay, bx, by) in crease_segments(x_lo, x_hi):
-        L = math.hypot(bx - ax, by - ay) + CREASE_W
-        cut = obox((ax + bx) / 2, (ay + by) / 2, CREASE_T + PANEL_T / 2, bx - ax, by - ay, L, CREASE_W, PANEL_T + 0.2)
-        bool_(panel, cut, DIFF)
-    bool_(panel, base, UNION)
-    bool_(panel, tab, UNION)
+def make_sheet():
+    """One piece: COLS*A around + OVERLAP (the overlap repeats the first half-column, holes line up)."""
+    x_lo, x_hi = 0.0, COLS * A + OVERLAP
+    H = ROWS * A + TOP_TAB
+    L = x_hi - x_lo
+    sheet = obox(L / 2, H / 2, LAYER * 1.5, 1, 0, L, H, LAYER)            # continuous hinge layer
+    for z in (LAYER * 0.5, LAYER * 2.5):                                    # bottom / top panel layers
+        panel = obox(L / 2, H / 2, z, 1, 0, L - 2 * PANEL_EDGE, H, LAYER)
+        for (ax, ay, bx, by) in crease_segments(x_lo, x_hi):
+            ln = math.hypot(bx - ax, by - ay) + GAP
+            bool_(panel, obox((ax + bx) / 2, (ay + by) / 2, z, bx - ax, by - ay, ln, GAP, LAYER + 0.1), DIFF)
+        bool_(sheet, panel, UNION)
     for (x, y) in vertices(x_lo, x_hi):
-        bool_(panel, cyl(x, y, -0.5, t_total + 0.5, HOLE_D), DIFF)
-    # shift so each half starts at its own origin (tab at x=0), halves side by side in +y
-    m = adsk.core.Matrix3D.create()
-    m.translation = V((-x_lo + TAB_W) / 10, idx * (H + 10) / 10, 0)
-    tb.transform(panel, m)
-    return panel
+        bool_(sheet, cyl(x, y, -0.5, 3 * LAYER + 0.5, HOLE_D), DIFF)
+    for r in range(1, ROWS + 1):                   # half-hole notches at the seam edge x = 0 (pin / seam line)
+        bool_(sheet, cyl(0, r * A, -0.5, 3 * LAYER + 0.5, HOLE_D), DIFF)
+    return sheet
 
 
 # ---------------- gripper connector body ----------------
 NECK_D = 26.0
 TOP_Z = 2.0            # snap is embedded 2 mm (as in the suction head)
-BARB_Z = -2.0
-GROOVE = (-10.0, -7.0, 23.0)   # z range and core diameter of the balloon zip-tie groove
-AIR_Z = -14.0
-COLLAR = (-28.0, -16.0)        # where the gathered top row of the skeleton sits (glue / zip tie)
-BASE = (-33.0, -28.0, 34.0)    # base disc z range and diameter (stops the skeleton)
-CHAMBER = (-31.0, -27.5, 7.0)  # air chamber under the tube end: z range, diameter
-FLOOR_Z = -31.0                # solid flat bottom below (balloon tip is stuck here)
-OUTLET_Z, OUTLET_D = -29.5, 2.0  # 4 radial outlets through the base rim, into the space between skin layers
+GROOVE = (-11.0, -7.0, 23.0)   # outer skin (balloon neck) tie groove: z range, root D (4 mm: washer + tie)
+NECK_BOTTOM = -14.0
+PIN_RING = (-18.0, NECK_BOTTOM, 30.0)  # ring holding the frame at its natural top diameter
+PIN_Z, PIN_D, PIN_TIP_R = -16.0, 1.6, 18.5  # COLS radial pins (domed tips) through the holes of line y = ROWS*A
+DISC = (-34.0, -18.0, 20.0)    # lower body: z range, D (thin: frame vertices fold inward here). Inner skin clamp
+INNER_GROOVE = (-31.0, -27.0, 17.0)  # inner skin groove: z range, root D (rubber band / O-ring)
+SHOULDER = (-22.0, -21.0, 3.2)  # tube end stops on this step (cannot be pushed onto the floor)
+CHAMBER = (-26.0, -22.0, 7.0)  # air chamber below the shoulder
+OUTLET_Z, OUTLET_D = -24.0, 2.0  # 4 radial outlets, between the two skin clamps (space with the frame)
+OUTLET_ANG = (45, 135, 225, 315)
+AX_GROOVE = (1.5, 1.0)         # axial air grooves (width, depth) on the disc between pin ring and inner groove
+TUBE_Z = -2.0      # tube centre height at the side entry (above the groove at -7..-10)
+BEND_R = 10.0      # bend radius on the tube centreline (same as suction head v3)
+BEND_D = 5.6       # loose channel along the bend so the tube can be pushed through
+SEAL_D = 4.8       # tight bore: tube OD 5.0 squeezed (print a test coupon first)
+SEAL_L = 8.0
+TUBE_OUT = 0.0     # tube ends inside the body, on the shoulder
 
 
 def get_snap():
@@ -175,39 +185,37 @@ def get_snap():
 
 
 def make_body():
-    body = cyl(0, 0, BASE[1], TOP_Z, NECK_D)
-    bool_(body, cyl(0, 0, BASE[0], BASE[1], BASE[2]), UNION)
-    # balloon groove
-    ring = cyl(0, 0, GROOVE[0], GROOVE[1], NECK_D + 2)
-    bool_(ring, cyl(0, 0, GROOVE[0] - 1, GROOVE[1] + 1, GROOVE[2]), DIFF)
-    bool_(body, ring, DIFF)
-    # Tube channel: the silicone tube 3x5 itself runs through the body (as in suction head v3),
-    # so the only air path is the tube; it ends in a chamber in the base, inside the balloon.
-    # Side entry (+X) above the balloon groove -> R10 bend -> straight down the axis.
+    body = cyl(0, 0, NECK_BOTTOM, TOP_Z, NECK_D)
+    bool_(body, cyl(0, 0, PIN_RING[0], PIN_RING[1] + 0.01, PIN_RING[2]), UNION)
+    bool_(body, cyl(0, 0, DISC[0], DISC[1] + 0.01, DISC[2]), UNION)
+    for g in (GROOVE + (NECK_D,), INNER_GROOVE + (DISC[2],)):
+        ring = cyl(0, 0, g[0], g[1], g[3] + 2)
+        bool_(ring, cyl(0, 0, g[0] - 1, g[1] + 1, g[2]), DIFF)
+        bool_(body, ring, DIFF)
+    for k in range(COLS):                    # radial pins, one per column (x = k*A on the row line y = 4A)
+        a = math.radians(k * 360.0 / COLS)
+        bool_(body, tb.createCylinderOrCone(P((PIN_RING[2] / 2 - 1) * math.cos(a), (PIN_RING[2] / 2 - 1) * math.sin(a), PIN_Z),
+                                            PIN_D / 20, P((PIN_TIP_R - PIN_D / 2) * math.cos(a), (PIN_TIP_R - PIN_D / 2) * math.sin(a), PIN_Z), PIN_D / 20), UNION)
+        bool_(body, tb.createSphere(P((PIN_TIP_R - PIN_D / 2) * math.cos(a), (PIN_TIP_R - PIN_D / 2) * math.sin(a), PIN_Z), PIN_D / 20), UNION)
     bool_(body, get_snap(), UNION)          # snap first, so the channel is cut through its embedded part
     for seg in tube_path(BEND_D):
         bool_(body, seg, DIFF)
-    # sealing section: last SEAL_L mm above the chamber squeezes the tube (no gap to leak along)
-    bool_(body, cyl(0, 0, CHAMBER[1] - 0.01, CHAMBER[1] + SEAL_L, SEAL_D), DIFF)
-    # air chamber (tube end stops on its roof) + 4 radial outlets through the base rim
+    bool_(body, cyl(0, 0, SHOULDER[1] - 0.01, SHOULDER[1] + SEAL_L, SEAL_D), DIFF)
+    bool_(body, cyl(0, 0, SHOULDER[0] - 0.01, SHOULDER[1] + 0.01, SHOULDER[2]), DIFF)
     bool_(body, cyl(0, 0, CHAMBER[0], CHAMBER[1], CHAMBER[2]), DIFF)
-    for ang in (45, 135, 225, 315):
-        a = math.radians(ang)
-        bool_(body, tb.createCylinderOrCone(P(0, 0, OUTLET_Z), OUTLET_D / 20, P(20 * math.cos(a), 20 * math.sin(a), OUTLET_Z), OUTLET_D / 20), DIFF)
-    # counterbore at the entry for a ring of silicone sealant / CA
-    bool_(body, cylx(NECK_D / 2 - 2.0, NECK_D / 2 + 1, 0, TUBE_Z, 7.0), DIFF)
+    gw, gd = AX_GROOVE
+    for ang in OUTLET_ANG:
+        a = math.radians(ang + 360.0 / COLS / 2)       # between pins
+        c, s = math.cos(a), math.sin(a)
+        bool_(body, tb.createCylinderOrCone(P(0, 0, OUTLET_Z), OUTLET_D / 20, P(16 * c, 16 * s, OUTLET_Z), OUTLET_D / 20), DIFF)
+        z0, z1 = INNER_GROOVE[1] + 0.5, DISC[1] - 0.1
+        rc = DISC[2] / 2 - gd / 2 + 0.25
+        bool_(body, obox(rc * c, rc * s, (z0 + z1) / 2, c, s, gd + 0.5, gw, z1 - z0), DIFF)
+    bool_(body, cylx(NECK_D / 2 - 2.0, NECK_D / 2 + 1, 0, TUBE_Z, 7.0), DIFF)   # sealant counterbore
     return body
 
-
-TUBE_Z = -2.0      # tube centre height at the side entry (above the groove at -7..-10)
-BEND_R = 10.0      # bend radius on the tube centreline (same as suction head v3)
-BEND_D = 5.6       # loose channel along the bend so the tube can be pushed through
-SEAL_D = 4.7       # tight bore at the exit: tube OD 5.0 is squeezed 0.3 mm -> seals
-SEAL_L = 8.0
-
-
 def tube_path(dia, steps=14):
-    """Channel solids: horizontal entry from the side to x = BEND_R, R10 arc, vertical to the bottom."""
+    """Channel solids: horizontal entry from the side to x = BEND_R, R10 arc, vertical down to the seal."""
     out = [cylx(BEND_R, NECK_D / 2 + 1, 0, TUBE_Z, dia)]
     cz = TUBE_Z - BEND_R
     pts = []
@@ -217,26 +225,25 @@ def tube_path(dia, steps=14):
     for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
         out.append(tb.createCylinderOrCone(P(x0, 0, z0), dia / 20, P(x1, 0, z1), dia / 20))
         out.append(tb.createSphere(P(x1, 0, z1), dia / 20))
-    out.append(cyl(0, 0, CHAMBER[1] + SEAL_L, cz, dia))    # loose part stops where the seal starts
+    out.append(cyl(0, 0, _seal_top(), cz, dia))           # loose part stops where the seal starts
     return out
 
 
+def _seal_top():
+    return SHOULDER[1] + SEAL_L
+
+
 def tube_model():
-    """Silicone tube 3x5 (visual check only): entry stub, bend, straight run, 10 mm past the base."""
-    segs = []
-    for d_, sign in ((5.0, 1),):
-        cz = TUBE_Z - BEND_R
-        b = cylx(BEND_R, NECK_D / 2 + 15, 0, TUBE_Z, d_)
-        pts = [(BEND_R - BEND_R * math.sin(math.pi / 2 * i / 14), cz + BEND_R * math.cos(math.pi / 2 * i / 14)) for i in range(15)]
-        for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
-            bool_(b, tb.createCylinderOrCone(P(x0, 0, z0), d_ / 20, P(x1, 0, z1), d_ / 20), UNION)
-            bool_(b, tb.createSphere(P(x1, 0, z1), d_ / 20), UNION)
-        bool_(b, cyl(0, 0, CHAMBER[1], cz, d_), UNION)        # tube end sits on the chamber roof
-        segs.append(b)
-    return segs[0]
-
-
-TUBE_OUT = 0.0     # tube no longer sticks out: it ends inside the body above the air chamber
+    """Silicone tube 3x5 (visual check only): entry stub, bend, straight run down to its stop."""
+    d_ = 5.0
+    cz = TUBE_Z - BEND_R
+    b = cylx(BEND_R, NECK_D / 2 + 15, 0, TUBE_Z, d_)
+    pts = [(BEND_R - BEND_R * math.sin(math.pi / 2 * i / 14), cz + BEND_R * math.cos(math.pi / 2 * i / 14)) for i in range(15)]
+    for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+        bool_(b, tb.createCylinderOrCone(P(x0, 0, z0), d_ / 20, P(x1, 0, z1), d_ / 20), UNION)
+        bool_(b, tb.createSphere(P(x1, 0, z1), d_ / 20), UNION)
+    bool_(b, cyl(0, 0, _seal_top() - SEAL_L, cz, d_), UNION)
+    return b
 
 
 def _new_comp(root, name):
@@ -277,11 +284,11 @@ def build():
     d = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
     root = d.rootComponent
     o1 = _new_comp(root, COMP_SHEET)
-    _add(o1.component, d, [('Nua A (in TPU)', _y_up(make_half(0))), ('Nua B (in TPU)', _y_up(make_half(1)))])
+    _add(o1.component, d, [('Tam gap 1 manh (in TPU 90A)', _y_up(make_sheet()))])
     o2 = _new_comp(root, COMP_BODY)
-    # gripper stands snap-up, beside the sheets (its base disc on the ground plane)
-    _add(o2.component, d, [('Than gripper (in PETG)', _y_up(make_body(), -40.0, -BASE[0] + TUBE_OUT, -40.0)),
-                           ('Ong silicone 3x5 (mo phong, khong in)', _y_up(tube_model(), -40.0, -BASE[0] + TUBE_OUT, -40.0))])
+    # gripper stands snap-up, beside the sheet (its base disc on the ground plane)
+    _add(o2.component, d, [('Than gripper (in PETG)', _y_up(make_body(), -40.0, -DISC[0], -40.0)),
+                           ('Ong silicone 3x5 (mo phong, khong in)', _y_up(tube_model(), -40.0, -DISC[0], -40.0))])
     print('built')
 
 
