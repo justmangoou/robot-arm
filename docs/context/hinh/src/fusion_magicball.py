@@ -5,6 +5,10 @@
 #   2. "Magic ball - than gripper": connector body with the Multiboard snap copied from
 #      FULL ASSEMBLE > Dau hut J5 luon ong > Platform snap dau hut, silicone tube pushed through,
 #      outer-skin groove, pin ring holding the frame top, lower disc with the inner-skin groove + air grooves.
+# v5 (16/12, owner): connector as in the paper (Fig. 5b): shaft through the gathered closed top of the frame,
+#      base D18 x 5 INSIDE the frame, 4 holes on the shaft above the frame + 4 channels under the base,
+#      inner balloon layer held by Velcro glued on the base bottom, neck zip-tied over a rubber-tube washer.
+#      Sheet back to 5 rows, no pins/tab; tube bore D5.8 (loose, glue in the counterbore).
 # v4 (review round 3): 4 rows + 4 mm top tab (5th row hit the neck clamp), disc D20 / inner groove D17,
 #      domed pins to r18.5 (wrap one turn of thread round the pins outside the sheet), seam-edge half holes.
 # v3 (review round 2): 14 columns (bell clears tray neighbours), pin ring instead of a gathered collar,
@@ -19,8 +23,8 @@ import adsk.core, adsk.fusion
 # ---------------- parameters (mm) ----------------
 A = 15.0           # waterbomb unit square side (paper: 30 mm)
 COLS = 14          # columns around (paper: 16). 14 keeps the rest bell <= ~D44 so it clears tray neighbours (pitch 36.6)
-ROWS = 4           # rows of squares (paper: 5). v4: the 5th row hit the neck/skin clamp; frame is held on line y = ROWS*A
-TOP_TAB = 4.0      # plain strip above the pin line y = ROWS*A (no creases)
+ROWS = 5           # rows of squares (paper: 5). Top edge = closed end, gathered round the connector shaft
+TOP_TAB = 0.0      # no tab (v5 follows the paper: no pins)
 LAYER = 0.2        # print layer height
 GAP = 1.6          # panel gap over each crease, both faces (fold limit ~139 deg)
 HOLE_D = 2.0       # stress-relief hole at crease vertices (also pin holes for the seam)
@@ -70,7 +74,7 @@ DIFF = adsk.fusion.BooleanTypes.DifferenceBooleanType
 def crease_segments(x_lo, x_hi):
     """All crease segments (x0,y0,x1,y1) of the periodic tube pattern clipped to [x_lo, x_hi]."""
     segs = []
-    for r in range(1, ROWS + 1):                   # horizontal row lines incl. the pin line under the top tab
+    for r in range(1, ROWS + (1 if TOP_TAB > 0 else 0)):   # interior row lines (+ the line under a top tab)
         segs.append((x_lo, r * A, x_hi, r * A))
     for r in range(ROWS):
         y0, y1 = r * A, (r + 1) * A
@@ -109,7 +113,7 @@ def clip(ax, ay, bx, by, x_lo, x_hi):
 def vertices(x_lo, x_hi):
     """Crease vertices strictly inside the sheet (edge vertices would cut the outline)."""
     pts = set()
-    for r in range(1, ROWS + 1):
+    for r in range(1, ROWS + (1 if TOP_TAB > 0 else 0)):
         for k in range(-2, 4 * COLS + 4):
             x = k * A / 2
             if x_lo + 1 < x < x_hi - 1:
@@ -137,7 +141,7 @@ def make_sheet():
         bool_(sheet, panel, UNION)
     for (x, y) in vertices(x_lo, x_hi):
         bool_(sheet, cyl(x, y, -0.5, 3 * LAYER + 0.5, HOLE_D), DIFF)
-    for r in range(1, ROWS + 1):                   # half-hole notches at the seam edge x = 0 (pin / seam line)
+    for r in range(1, ROWS + (1 if TOP_TAB > 0 else 0)):   # half-hole notches at the seam edge x = 0
         bool_(sheet, cyl(0, r * A, -0.5, 3 * LAYER + 0.5, HOLE_D), DIFF)
     return sheet
 
@@ -145,22 +149,20 @@ def make_sheet():
 # ---------------- gripper connector body ----------------
 NECK_D = 26.0
 TOP_Z = 2.0            # snap is embedded 2 mm (as in the suction head)
-GROOVE = (-11.0, -7.0, 23.0)   # outer skin (balloon neck) tie groove: z range, root D (4 mm: washer + tie)
+GROOVE = (-11.0, -7.0, 23.0)   # balloon neck tie groove (rubber-tube washer + zip tie): z range, root D
 NECK_BOTTOM = -14.0
-PIN_RING = (-18.0, NECK_BOTTOM, 30.0)  # ring holding the frame at its natural top diameter
-PIN_Z, PIN_D, PIN_TIP_R = -16.0, 1.6, 18.5  # COLS radial pins (domed tips) through the holes of line y = ROWS*A
-DISC = (-34.0, -18.0, 20.0)    # lower body: z range, D (thin: frame vertices fold inward here). Inner skin clamp
-INNER_GROOVE = (-31.0, -27.0, 17.0)  # inner skin groove: z range, root D (rubber band / O-ring)
-SHOULDER = (-22.0, -21.0, 3.2)  # tube end stops on this step (cannot be pushed onto the floor)
-CHAMBER = (-26.0, -22.0, 7.0)  # air chamber below the shoulder
-OUTLET_Z, OUTLET_D = -24.0, 2.0  # 4 radial outlets, between the two skin clamps (space with the frame)
-OUTLET_ANG = (45, 135, 225, 315)
-AX_GROOVE = (1.5, 1.0)         # axial air grooves (width, depth) on the disc between pin ring and inner groove
+SHAFT = (-24.0, NECK_BOTTOM, 12.0)   # shaft through the gathered top of the frame (paper: connector neck)
+DISC = (-29.0, -24.0, 18.0)    # base INSIDE the frame under its closed top (paper: D18 x 5): frame cannot pull off
+SHOULDER = (-16.0, -15.0, 3.2)  # tube end stops here
+CHAMBER = (-27.0, -15.0, 3.2)  # central air duct down to the base
+UP_HOLES = (-17.0, 1.8)        # 4 radial holes in the shaft ABOVE the frame: z, D  (paper: "four holes above")
+BOT_GROOVE = (1.6, 1.0, 4.5)   # 4 radial channels under the base: width, depth, start r (paper: "four channels")
+BOT_HOLE_R, BOT_HOLE_D = 6.5, 1.6   # 4 small vertical holes from the duct into the channels (centre kept for Velcro)
 TUBE_Z = -2.0      # tube centre height at the side entry (above the groove at -7..-10)
 BEND_R = 10.0      # bend radius on the tube centreline (same as suction head v3)
 BEND_D = 5.8       # loose channel (owner 16/12: tube 3x5 in a D5.7-5.9 hole, sealed with glue / balloon)
 SEAL_D = 5.8       # no squeeze seal any more: same loose bore down to the shoulder
-SEAL_L = 8.0
+SEAL_L = 2.0
 TUBE_OUT = 0.0     # tube ends inside the body, on the shoulder
 
 
@@ -186,32 +188,30 @@ def get_snap():
 
 def make_body():
     body = cyl(0, 0, NECK_BOTTOM, TOP_Z, NECK_D)
-    bool_(body, cyl(0, 0, PIN_RING[0], PIN_RING[1] + 0.01, PIN_RING[2]), UNION)
+    bool_(body, cyl(0, 0, SHAFT[0], SHAFT[1] + 0.01, SHAFT[2]), UNION)
     bool_(body, cyl(0, 0, DISC[0], DISC[1] + 0.01, DISC[2]), UNION)
-    for g in (GROOVE + (NECK_D,), INNER_GROOVE + (DISC[2],)):
-        ring = cyl(0, 0, g[0], g[1], g[3] + 2)
-        bool_(ring, cyl(0, 0, g[0] - 1, g[1] + 1, g[2]), DIFF)
-        bool_(body, ring, DIFF)
-    for k in range(COLS):                    # radial pins, one per column (x = k*A on the row line y = 4A)
-        a = math.radians(k * 360.0 / COLS)
-        bool_(body, tb.createCylinderOrCone(P((PIN_RING[2] / 2 - 1) * math.cos(a), (PIN_RING[2] / 2 - 1) * math.sin(a), PIN_Z),
-                                            PIN_D / 20, P((PIN_TIP_R - PIN_D / 2) * math.cos(a), (PIN_TIP_R - PIN_D / 2) * math.sin(a), PIN_Z), PIN_D / 20), UNION)
-        bool_(body, tb.createSphere(P((PIN_TIP_R - PIN_D / 2) * math.cos(a), (PIN_TIP_R - PIN_D / 2) * math.sin(a), PIN_Z), PIN_D / 20), UNION)
+    ring = cyl(0, 0, GROOVE[0], GROOVE[1], NECK_D + 2)
+    bool_(ring, cyl(0, 0, GROOVE[0] - 1, GROOVE[1] + 1, GROOVE[2]), DIFF)
+    bool_(body, ring, DIFF)
     bool_(body, get_snap(), UNION)          # snap first, so the channel is cut through its embedded part
     for seg in tube_path(BEND_D):
         bool_(body, seg, DIFF)
     bool_(body, cyl(0, 0, SHOULDER[1] - 0.01, SHOULDER[1] + SEAL_L, SEAL_D), DIFF)
-    bool_(body, cyl(0, 0, SHOULDER[0] - 0.01, SHOULDER[1] + 0.01, SHOULDER[2]), DIFF)
-    bool_(body, cyl(0, 0, CHAMBER[0], CHAMBER[1], CHAMBER[2]), DIFF)
-    gw, gd = AX_GROOVE
-    for ang in OUTLET_ANG:
-        a = math.radians(ang + 360.0 / COLS / 2)       # between pins
+    bool_(body, cyl(0, 0, CHAMBER[0], CHAMBER[1] + 0.01, CHAMBER[2]), DIFF)
+    gw, gd, r0 = BOT_GROOVE
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
         c, s = math.cos(a), math.sin(a)
-        bool_(body, tb.createCylinderOrCone(P(0, 0, OUTLET_Z), OUTLET_D / 20, P(16 * c, 16 * s, OUTLET_Z), OUTLET_D / 20), DIFF)
-        z0, z1 = INNER_GROOVE[1] + 0.5, DISC[1] - 0.1
-        rc = DISC[2] / 2 - gd / 2 + 0.25
-        bool_(body, obox(rc * c, rc * s, (z0 + z1) / 2, c, s, gd + 0.5, gw, z1 - z0), DIFF)
-    bool_(body, cylx(NECK_D / 2 - 2.0, NECK_D / 2 + 1, 0, TUBE_Z, 7.0), DIFF)   # sealant counterbore
+        # hole above the frame (shaft), radial from the duct
+        bool_(body, tb.createCylinderOrCone(P(0, 0, UP_HOLES[0]), UP_HOLES[1] / 20,
+                                            P(8 * c, 8 * s, UP_HOLES[0]), UP_HOLES[1] / 20), DIFF)
+        # channel under the base + vertical hole from the duct floor into it
+        rm = (r0 + DISC[2] / 2 + 1) / 2
+        bool_(body, obox(rm * c, rm * s, DISC[0] + gd / 2 - 0.05, c, s, DISC[2] / 2 + 1 - r0, gw, gd + 0.1), DIFF)
+        # slanted hole from the duct bottom into the channel (centre of the bottom stays flat for the Velcro)
+        bool_(body, tb.createCylinderOrCone(P(0, 0, CHAMBER[0] + 0.5), BOT_HOLE_D / 20,
+                                            P(BOT_HOLE_R * c, BOT_HOLE_R * s, DISC[0] + 0.5), BOT_HOLE_D / 20), DIFF)
+    bool_(body, cylx(NECK_D / 2 - 2.0, NECK_D / 2 + 1, 0, TUBE_Z, 7.0), DIFF)   # glue counterbore
     return body
 
 def tube_path(dia, steps=14):
