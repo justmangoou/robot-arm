@@ -18,21 +18,21 @@ COMP_JAM = 'Jamming v4 - non cut'
 OLD_COMPS = ('Jamming - than + chuong', 'Jamming v2 - than 1 chi tiet')
 
 TOP_Z = 2.0
-NECK_D = 36.0                 # solid neck under the snap: holds the tube bend + the fill hole
+NECK_D = 32.0                 # solid neck under the snap: holds the tube bend + the fill hole
 TUBE_Z = -5.0                 # horizontal tube axis at the side entry
 TUBE_HOLE = 5.8               # loose bore for tube OD 5 (owner: 5.7-5.9)
-BEND_R = 9.0                  # tube bend radius (horizontal -> vertical)
-TUBE_X = 9.0                  # vertical run of the tube, off the axis (axis = coffee fill hole)
+BEND_R = 8.0                  # tube bend radius (horizontal -> vertical)
+TUBE_X = 7.6                  # vertical run of the tube, off the axis (axis = coffee fill hole)
 CBORE = (7.0, 3.0)            # glue counterbore at the entry: D, depth
-FILL_D = 7.0                  # coffee fill hole down the axis, through the snap (TPU plug)
+FILL_D = 6.5                  # coffee fill hole down the axis, through the snap (TPU plug)
 CONE_TOP = TUBE_Z - BEND_R - 1.0              # cone starts just under the end of the bend
 CONE_H, CONE_D, WALL = 25.0, 45.0, 2.4
 BAND_H = 10.0                                  # straight band for zip tie 2
 BEAD_R = 1.2                                   # round bead at the band bottom (zip cannot slide off)
 ROOF_T = 2.0                                   # roof thickness at the cone top
-BASKET = (9.0, 6.0, 1.2)                       # filter basket under the tube: D, height, wall
+BASKET = (8.0, 6.0, 1.2)                       # filter basket under the tube: D, height, wall
 BASKET_HOLES = (6, 1.8)                        # radial holes: count, D
-FILTER_GROOVE = (7.6, 1.0)                     # thread groove on the basket: root D, width
+FILTER_GROOVE = (6.8, 1.0)                     # thread groove on the basket: root D, width
 
 def torus(r, z, rminor):
     t = tb.createTorus(P(0, 0, 0), V(0, 0, 1), r / 10, rminor / 10)   # API ignores the centre z: move it
@@ -60,7 +60,7 @@ def tube_path(dia):
     for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
         out.append(tb.createCylinderOrCone(P(x0, 0, z0), dia / 20, P(x1, 0, z1), dia / 20))
         out.append(tb.createSphere(P(x1, 0, z1), dia / 20))
-    out.append(cyl(TUBE_X, 0, z_roof + 1.0, cz, dia))   # 1 mm of roof stays under the tube end = shoulder
+    out.append(cyl(TUBE_X, 0, z_roof - 0.5, cz, dia))   # no shoulder: the tube can be pushed into the basket
     return out
 
 
@@ -98,7 +98,6 @@ def make_hub():
     bool_(body, get_snap(), UNION)
     for seg in tube_path(TUBE_HOLE):
         bool_(body, seg, DIFF)
-    bool_(body, cyl(TUBE_X, 0, z_roof - bh + 1.0, z_roof + 0.01, 3.2), DIFF)
     bool_(body, cylx(R0 - CBORE[1], R0 + 1, 0, TUBE_Z, CBORE[0]), DIFF)
     # coffee fill hole down the axis, through the snap and the roof
     bool_(body, cyl(0, 0, z_roof - 1, 12.0, FILL_D), DIFF)
@@ -158,7 +157,7 @@ def check_jamming():
         solid(hub, 0, 22.4, z_cb + 0.3), not solid(hub, 0, 22.6, z_cb + 0.3), solid(hub, 0, 21.5, z_cb - 5), not solid(hub, 0, 19.5, z_cb - 5), solid(hub, 0, 23.5, z_bb + BEAD_R)))
     print('fill hole: snap top z7 empty %s, z-5 empty %s, into cavity z%.1f empty %s | wall fill->tube x5.0 z-14 solid %s' % (
         not solid(hub, 0, 0, 7), not solid(hub, 0, 0, -5), z_roof - 0.5, not solid(hub, 0, 0, z_roof - 0.5), solid(hub, 5.0, 0, -14)))
-    print('tube bore: horiz x16 empty %s | vertical x9 z-16 empty %s | shoulder x6.4 z%.1f solid %s | basket inside empty %s | basket hole empty %s' % (
-        not solid(hub, 16, 0, TUBE_Z), not solid(hub, TUBE_X, 0, -16), z_roof + 0.5, solid(hub, TUBE_X - 2.6, 0, z_roof + 0.5),
+    print('tube bore: horiz x16 empty %s | vertical x9 z-16 empty %s | roof open under tube x%.1f z%.1f %s | basket inside empty %s | basket hole empty %s' % (
+        not solid(hub, 16, 0, TUBE_Z), not solid(hub, TUBE_X, 0, -16), TUBE_X - 2.5, z_roof + 0.5, not solid(hub, TUBE_X - 2.5, 0, z_roof + 0.5),
         not solid(hub, TUBE_X, 0, z_roof - 3), not solid(hub, TUBE_X, 4.0, z_roof - BASKET[1] + 2.4)))
     print('neck wall outside the vertical tube: r%.1f' % (NECK_D / 2 - TUBE_X - TUBE_HOLE / 2))
