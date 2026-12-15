@@ -5,6 +5,8 @@
 #   2. "Magic ball - than gripper": connector body with the Multiboard snap copied from
 #      FULL ASSEMBLE > Dau hut J5 luon ong > Platform snap dau hut, silicone tube pushed through,
 #      outer-skin groove, pin ring holding the frame top, lower disc with the inner-skin groove + air grooves.
+# v6 (16/12, owner): sheet prints flat - layer 1 = continuous 0.2 hinge (flat bottom, lay this face on the bed),
+#      panels 0.4 on top only, gaps 2.0. Fold so the PANEL side is OUTSIDE wherever possible.
 # v5 (16/12, owner): connector as in the paper (Fig. 5b): shaft through the gathered closed top of the frame,
 #      base D18 x 5 INSIDE the frame, 4 holes on the shaft above the frame + 4 channels under the base,
 #      inner balloon layer held by Velcro glued on the base bottom, neck zip-tied over a rubber-tube washer.
@@ -26,7 +28,8 @@ COLS = 14          # columns around (paper: 16). 14 keeps the rest bell <= ~D44 
 ROWS = 5           # rows of squares (paper: 5). Top edge = closed end, gathered round the connector shaft
 TOP_TAB = 0.0      # no tab (v5 follows the paper: no pins)
 LAYER = 0.2        # print layer height
-GAP = 1.6          # panel gap over each crease, both faces (fold limit ~139 deg)
+GAP = 2.0          # panel gap over each crease (panels on one face only): folds toward the panels stop at ~2*atan(1.0/0.5) = 127 deg, away from them ~180 deg
+PANEL_T = 0.4      # panel thickness above the hinge layer (2 print layers)
 HOLE_D = 2.0       # stress-relief hole at crease vertices (also pin holes for the seam)
 PANEL_EDGE = 1.5   # no panel within this of the sheet ends (avoids slivers)
 OVERLAP = A / 2 + 2.0  # creased overlap at the seam: the x = A/2 hole line exists on BOTH ends -> 7 pin holes line up
@@ -132,17 +135,18 @@ def make_sheet():
     x_lo, x_hi = 0.0, COLS * A + OVERLAP
     H = ROWS * A + TOP_TAB
     L = x_hi - x_lo
-    sheet = obox(L / 2, H / 2, LAYER * 1.5, 1, 0, L, H, LAYER)            # continuous hinge layer
-    for z in (LAYER * 0.5, LAYER * 2.5):                                    # bottom / top panel layers
-        panel = obox(L / 2, H / 2, z, 1, 0, L - 2 * PANEL_EDGE, H, LAYER)
-        for (ax, ay, bx, by) in crease_segments(x_lo, x_hi):
-            ln = math.hypot(bx - ax, by - ay) + GAP
-            bool_(panel, obox((ax + bx) / 2, (ay + by) / 2, z, bx - ax, by - ay, ln, GAP, LAYER + 0.1), DIFF)
-        bool_(sheet, panel, UNION)
+    # v6: FLAT bottom = the hinge is the FIRST layer (whole sheet, 1 x 0.2); panels (2 layers, 0.4) on top only.
+    sheet = obox(L / 2, H / 2, LAYER * 0.5, 1, 0, L, H, LAYER)            # layer 1: continuous hinge
+    zc, pt = LAYER + PANEL_T / 2, PANEL_T
+    panel = obox(L / 2, H / 2, zc, 1, 0, L - 2 * PANEL_EDGE, H, pt)        # layers 2-3: panels
+    for (ax, ay, bx, by) in crease_segments(x_lo, x_hi):
+        ln = math.hypot(bx - ax, by - ay) + GAP
+        bool_(panel, obox((ax + bx) / 2, (ay + by) / 2, zc, bx - ax, by - ay, ln, GAP, pt + 0.1), DIFF)
+    bool_(sheet, panel, UNION)
     for (x, y) in vertices(x_lo, x_hi):
-        bool_(sheet, cyl(x, y, -0.5, 3 * LAYER + 0.5, HOLE_D), DIFF)
+        bool_(sheet, cyl(x, y, -0.5, LAYER + PANEL_T + 0.5, HOLE_D), DIFF)
     for r in range(1, ROWS + (1 if TOP_TAB > 0 else 0)):   # half-hole notches at the seam edge x = 0
-        bool_(sheet, cyl(0, r * A, -0.5, 3 * LAYER + 0.5, HOLE_D), DIFF)
+        bool_(sheet, cyl(0, r * A, -0.5, LAYER + PANEL_T + 0.5, HOLE_D), DIFF)
     return sheet
 
 
