@@ -178,23 +178,57 @@ def make_body():
     ring = cyl(0, 0, GROOVE[0], GROOVE[1], NECK_D + 2)
     bool_(ring, cyl(0, 0, GROOVE[0] - 1, GROOVE[1] + 1, GROOVE[2]), DIFF)
     bool_(body, ring, DIFF)
-    # hose barb (+X) for silicone tube 3x5
-    r0 = NECK_D / 2 - 1
-    bool_(body, cylx(r0, r0 + 6, 0, BARB_Z, 4.0), UNION)
-    bool_(body, cylx(r0 + 6, r0 + 9, 0, BARB_Z, 4.8, 3.6), UNION)
-    bool_(body, cylx(-1, r0 + 9.5, 0, BARB_Z, 2.2), DIFF)
-    # central bore down to the bottom
-    bool_(body, cyl(0, 0, BASE[0] - 1, BARB_Z + 1.1, 4.0), DIFF)
-    # 4 radial air holes above the skeleton, inside the balloon
-    for ang in (45, 135, 225, 315):
-        a = math.radians(ang)
-        bool_(body, tb.createCylinderOrCone(P(0, 0, AIR_Z), 0.15, P(16 * math.cos(a), 16 * math.sin(a), AIR_Z), 0.15), DIFF)
-    # 4 channels under the base so the skin cannot seal the bore
-    for ang in (0, 90):
-        a = math.radians(ang)
-        bool_(body, obox(0, 0, BASE[0] + 0.5, math.cos(a), math.sin(a), BASE[2] + 2, 2.0, 1.0 + 0.01), DIFF)
-    bool_(body, get_snap(), UNION)
+    # Tube channel: the silicone tube 3x5 itself runs through the body (as in suction head v3),
+    # so the only air path is the tube; its end exits below the base, inside the balloon.
+    # Side entry (+X) above the balloon groove -> R10 bend -> straight down the axis.
+    bool_(body, get_snap(), UNION)          # snap first, so the channel is cut through its embedded part
+    for seg in tube_path(BEND_D):
+        bool_(body, seg, DIFF)
+    # sealing section: last SEAL_L mm before the bottom squeezes the tube (no gap to leak along)
+    bool_(body, cyl(0, 0, BASE[0] - 1, BASE[0] + SEAL_L, SEAL_D), DIFF)
+    # counterbore at the entry for a ring of silicone sealant / CA
+    bool_(body, cylx(NECK_D / 2 - 2.0, NECK_D / 2 + 1, 0, TUBE_Z, 7.0), DIFF)
     return body
+
+
+TUBE_Z = -2.0      # tube centre height at the side entry (above the groove at -7..-10)
+BEND_R = 10.0      # bend radius on the tube centreline (same as suction head v3)
+BEND_D = 5.6       # loose channel along the bend so the tube can be pushed through
+SEAL_D = 4.7       # tight bore at the exit: tube OD 5.0 is squeezed 0.3 mm -> seals
+SEAL_L = 8.0
+
+
+def tube_path(dia, steps=14):
+    """Channel solids: horizontal entry from the side to x = BEND_R, R10 arc, vertical to the bottom."""
+    out = [cylx(BEND_R, NECK_D / 2 + 1, 0, TUBE_Z, dia)]
+    cz = TUBE_Z - BEND_R
+    pts = []
+    for i in range(steps + 1):
+        t = math.pi / 2 * i / steps
+        pts.append((BEND_R - BEND_R * math.sin(t), cz + BEND_R * math.cos(t)))
+    for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+        out.append(tb.createCylinderOrCone(P(x0, 0, z0), dia / 20, P(x1, 0, z1), dia / 20))
+        out.append(tb.createSphere(P(x1, 0, z1), dia / 20))
+    out.append(cyl(0, 0, BASE[0] + SEAL_L, cz, dia))       # loose part stops where the seal starts
+    return out
+
+
+def tube_model():
+    """Silicone tube 3x5 (visual check only): entry stub, bend, straight run, 10 mm past the base."""
+    segs = []
+    for d_, sign in ((5.0, 1),):
+        cz = TUBE_Z - BEND_R
+        b = cylx(BEND_R, NECK_D / 2 + 15, 0, TUBE_Z, d_)
+        pts = [(BEND_R - BEND_R * math.sin(math.pi / 2 * i / 14), cz + BEND_R * math.cos(math.pi / 2 * i / 14)) for i in range(15)]
+        for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
+            bool_(b, tb.createCylinderOrCone(P(x0, 0, z0), d_ / 20, P(x1, 0, z1), d_ / 20), UNION)
+            bool_(b, tb.createSphere(P(x1, 0, z1), d_ / 20), UNION)
+        bool_(b, cyl(0, 0, BASE[0] - TUBE_OUT, cz, d_), UNION)
+        segs.append(b)
+    return segs[0]
+
+
+TUBE_OUT = 10.0    # tube sticks out this far below the base, inside the balloon / skeleton
 
 
 def _new_comp(root, name):
@@ -217,6 +251,9 @@ def _add(comp, d, items):
     if bf:
         bf.finishEdit()
         bf.name = 'Claude ' + comp.name
+    # names given inside the base-feature edit do not always stick: set them again
+    for (name, _), nb in zip(items, comp.bRepBodies):
+        nb.name = name
 
 
 def _y_up(b, dx=0.0, dy=0.0, dz=0.0):
@@ -235,7 +272,8 @@ def build():
     _add(o1.component, d, [('Nua A (in TPU)', _y_up(make_half(0))), ('Nua B (in TPU)', _y_up(make_half(1)))])
     o2 = _new_comp(root, COMP_BODY)
     # gripper stands snap-up, beside the sheets (its base disc on the ground plane)
-    _add(o2.component, d, [('Than gripper (in PETG)', _y_up(make_body(), -40.0, -BASE[0], -40.0))])
+    _add(o2.component, d, [('Than gripper (in PETG)', _y_up(make_body(), -40.0, -BASE[0] + TUBE_OUT, -40.0)),
+                           ('Ong silicone 3x5 (mo phong, khong in)', _y_up(tube_model(), -40.0, -BASE[0] + TUBE_OUT, -40.0))])
     print('built')
 
 
