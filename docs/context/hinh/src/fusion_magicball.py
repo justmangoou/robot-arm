@@ -148,7 +148,10 @@ BARB_Z = -2.0
 GROOVE = (-10.0, -7.0, 23.0)   # z range and core diameter of the balloon zip-tie groove
 AIR_Z = -14.0
 COLLAR = (-28.0, -16.0)        # where the gathered top row of the skeleton sits (glue / zip tie)
-BASE = (-32.0, -28.0, 34.0)    # base disc z range and diameter (stops the skeleton)
+BASE = (-33.0, -28.0, 34.0)    # base disc z range and diameter (stops the skeleton)
+CHAMBER = (-31.0, -27.5, 7.0)  # air chamber under the tube end: z range, diameter
+FLOOR_Z = -31.0                # solid flat bottom below (balloon tip is stuck here)
+OUTLET_Z, OUTLET_D = -29.5, 2.0  # 4 radial outlets through the base rim, into the space between skin layers
 
 
 def get_snap():
@@ -179,13 +182,18 @@ def make_body():
     bool_(ring, cyl(0, 0, GROOVE[0] - 1, GROOVE[1] + 1, GROOVE[2]), DIFF)
     bool_(body, ring, DIFF)
     # Tube channel: the silicone tube 3x5 itself runs through the body (as in suction head v3),
-    # so the only air path is the tube; its end exits below the base, inside the balloon.
+    # so the only air path is the tube; it ends in a chamber in the base, inside the balloon.
     # Side entry (+X) above the balloon groove -> R10 bend -> straight down the axis.
     bool_(body, get_snap(), UNION)          # snap first, so the channel is cut through its embedded part
     for seg in tube_path(BEND_D):
         bool_(body, seg, DIFF)
-    # sealing section: last SEAL_L mm before the bottom squeezes the tube (no gap to leak along)
-    bool_(body, cyl(0, 0, BASE[0] - 1, BASE[0] + SEAL_L, SEAL_D), DIFF)
+    # sealing section: last SEAL_L mm above the chamber squeezes the tube (no gap to leak along)
+    bool_(body, cyl(0, 0, CHAMBER[1] - 0.01, CHAMBER[1] + SEAL_L, SEAL_D), DIFF)
+    # air chamber (tube end stops on its roof) + 4 radial outlets through the base rim
+    bool_(body, cyl(0, 0, CHAMBER[0], CHAMBER[1], CHAMBER[2]), DIFF)
+    for ang in (45, 135, 225, 315):
+        a = math.radians(ang)
+        bool_(body, tb.createCylinderOrCone(P(0, 0, OUTLET_Z), OUTLET_D / 20, P(20 * math.cos(a), 20 * math.sin(a), OUTLET_Z), OUTLET_D / 20), DIFF)
     # counterbore at the entry for a ring of silicone sealant / CA
     bool_(body, cylx(NECK_D / 2 - 2.0, NECK_D / 2 + 1, 0, TUBE_Z, 7.0), DIFF)
     return body
@@ -209,7 +217,7 @@ def tube_path(dia, steps=14):
     for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
         out.append(tb.createCylinderOrCone(P(x0, 0, z0), dia / 20, P(x1, 0, z1), dia / 20))
         out.append(tb.createSphere(P(x1, 0, z1), dia / 20))
-    out.append(cyl(0, 0, BASE[0] + SEAL_L, cz, dia))       # loose part stops where the seal starts
+    out.append(cyl(0, 0, CHAMBER[1] + SEAL_L, cz, dia))    # loose part stops where the seal starts
     return out
 
 
@@ -223,12 +231,12 @@ def tube_model():
         for (x0, z0), (x1, z1) in zip(pts, pts[1:]):
             bool_(b, tb.createCylinderOrCone(P(x0, 0, z0), d_ / 20, P(x1, 0, z1), d_ / 20), UNION)
             bool_(b, tb.createSphere(P(x1, 0, z1), d_ / 20), UNION)
-        bool_(b, cyl(0, 0, BASE[0] - TUBE_OUT, cz, d_), UNION)
+        bool_(b, cyl(0, 0, CHAMBER[1], cz, d_), UNION)        # tube end sits on the chamber roof
         segs.append(b)
     return segs[0]
 
 
-TUBE_OUT = 10.0    # tube sticks out this far below the base, inside the balloon / skeleton
+TUBE_OUT = 0.0     # tube no longer sticks out: it ends inside the body above the air chamber
 
 
 def _new_comp(root, name):
