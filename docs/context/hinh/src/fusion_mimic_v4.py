@@ -23,7 +23,7 @@ STACK = NUT_T + WASH_T
 CB_R = 7.5                    # child counterbore D15 (nut AF 11 -> corners D12.7, washer up to D14)
 SLOT_D = 7.5                  # split slot depth from the shaft tip
 RIB0 = SHAFT - SLOT_D + 1.0   # rib starts 1 mm above the slot bottom
-BORE_D, RIB_T = 6.05, 0.5     # keyed bore (0.2 tighter than v4.0) and rib thickness
+BORE_D, RIB_T = 6.05, 0.8     # keyed bore + rib: coupon row 3 / col 3 picked as best fit
 RIB_SPAN = BORE_D + 0.3
 STAD_T = 18.5                 # pot seat straight exit length toward the terminals
 J2, J3, J4 = 51.0, 111.0, 171.0
@@ -270,7 +270,7 @@ def model():
     # columns = bore D6.25/6.15/6.05/5.95 (k+1 notches on the -Z edge), rows = rib 0.5/0.7/0.8/0.9 (r+1 notches on
     # the -X edge); bore 5.1 deep over a 1 mm floor, rib on the tip end (1.1 mm lead-in at the mouth); print plate-down
     cp = box(52.5, 96.5, 0, 1.2, -6, 39)
-    for row, (zr, rt) in enumerate(((0, RIB_T), (11, 0.7), (22, 0.8), (33, 0.9))):
+    for row, (zr, rt) in enumerate(((0, 0.5), (11, 0.7), (22, 0.8), (33, 0.9))):
         for k, (xk, dk) in enumerate(((58, 6.25), (69, 6.15), (80, 6.05), (91, 5.95))):
             u(cp, cy(xk, zr, 0, 6, 4.75))
             d(cp, cy(xk, zr, 1, 6.1, dk / 2))
