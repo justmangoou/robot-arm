@@ -266,16 +266,18 @@ def model():
     # (socket body 8.5 = z -21.7..-13.2, 8 tails at 2.54 pitch x -72.9..-55.1 reach z -9.7)
     ghosts = {'De': [('Header cai 1x8 (uom)', u(box(-74.6, -53.4, 4.8, 6.8, -21.7, -13.2),
                                                 box(-73.3, -54.7, 5.5, 6.1, -13.3, -9.7)))]}
-    # ---- test coupon: 4 keyed bores D6.25/6.15/6.05/5.95 (k+1 notches) x 4 rib rows 0.5/0.7/0.8/0.9 every 20 mm in z
-    # (row r+1 notches at the strip's -X end); print bore-up -------------------------------------------------------
-    cp = box(52, 133, 0, 2, -9, 69)
-    for row, (zr, rt) in enumerate(((0, RIB_T), (20, 0.7), (40, 0.8), (60, 0.9))):
-        for k, (xk, dk) in enumerate(((70, 6.25), (88, 6.15), (106, 6.05), (124, 5.95))):
-            u(cp, cy(xk, zr, 0, 10, 7))
-            d(cp, cy(xk, zr, 2, 10.1, dk / 2))
-            u(cp, box(xk - (dk + 0.3) / 2, xk + (dk + 0.3) / 2, 2, 8.4, zr - rt / 2, zr + rt / 2))
-            d(cp, *[box(xk - 4 + 1.6 * j, xk - 3.2 + 1.6 * j, 1.4, 2.1, zr - 9.1, zr - 7.5) for j in range(k + 1)])
-        d(cp, *[box(53 + 1.6 * j, 53.8 + 1.6 * j, 1.4, 2.1, zr - 2, zr + 2) for j in range(row + 1)])   # row marker
+    # ---- test coupon (compact): 4x4 grid at 11 mm pitch on a 44 x 45 x 1.2 plate, bosses D9.5 x 6 tall
+    # columns = bore D6.25/6.15/6.05/5.95 (k+1 notches on the -Z edge), rows = rib 0.5/0.7/0.8/0.9 (r+1 notches on
+    # the -X edge); bore 5.1 deep over a 1 mm floor, rib on the tip end (1.1 mm lead-in at the mouth); print plate-down
+    cp = box(52.5, 96.5, 0, 1.2, -6, 39)
+    for row, (zr, rt) in enumerate(((0, RIB_T), (11, 0.7), (22, 0.8), (33, 0.9))):
+        for k, (xk, dk) in enumerate(((58, 6.25), (69, 6.15), (80, 6.05), (91, 5.95))):
+            u(cp, cy(xk, zr, 0, 6, 4.75))
+            d(cp, cy(xk, zr, 1, 6.1, dk / 2))
+            u(cp, box(xk - (dk + 0.3) / 2, xk + (dk + 0.3) / 2, 1, 5, zr - rt / 2, zr + rt / 2))
+        d(cp, *[box(52.4, 53.9, -0.1, 1.3, zr - 3 + 1.6 * j, zr - 2.2 + 1.6 * j) for j in range(row + 1)])
+    for k, xk in enumerate((58, 69, 80, 91)):
+        d(cp, *[box(xk - 3 + 1.6 * j, xk - 2.2 + 1.6 * j, -0.1, 1.3, -6.1, -4.6) for j in range(k + 1)])
     pr['Coupon'] = cp
     return pr, pots, ghosts
 
