@@ -1,21 +1,31 @@
 # Fusion script (FULL ASSEMBLE): mimic arm v4 = clean, solid 1:2 version of the user's arm.
 # Same joint positions and link ratios as v3 (big arm x 0.5), but every printed part is rebuilt from simple solids:
-#   base   = round disc D90 + a rectangular box at -X (rocker switch on top, JST-XH 8P window at the back,
-#            hollow from below for weights + wiring, J1 pot inserted from below)
+#   base   = round disc D90 + a rectangular box at -X (rocker switch on top, 1x8 female pin header in the -Z
+#            side wall, hollow from below for weights + wiring, J1 pot inserted from below)
 #   J1     = plain turntable (no pulley) + neck + column up to the J2 hub
 #   L1, L2 = solid tapered bars (hull of the two joint circles), no slots; round bosses over each pot / shaft
 #   wrist  = J4 hub + plate + J5 pot housing (offset to +Z so the wrist never meets L2), stop pin on L2 at -55 deg
 #   J5     = knurled grip D18 x 30 with a pointer ridge
 # Links alternate in Z (shoulder -Z, L1 +Z, L2 -Z, wrist +Z) like the big arm. Pot mount learned from v2cd:
-# 3 mm plate with D7.5 bushing hole + 3 mm tab slot; child has D12.5 nut counterbore, D7.5 journal on the
-# bushing tip and a D6.25 bore with a 0.5 mm rib that keys into the split slot of the 20 mm shaft.
+# 3 mm plate with D7.5 bushing hole + tab slot; child has a D15 counterbore over washer 0.5 + M7 nut 2.5
+# (AF 11) and a D6.05 blind bore with a 0.5 mm rib that keys into the split slot of the 15 mm shaft
+# (7.5 mm engaged). Pot seat = stadium (D17.4 circle + 17.4 wide straight exit toward the terminals), no spikes.
+# Anti-rotation lug at 9 o'clock (shaft toward the viewer, pins down) = -w, w = a x t.
 # At mid travel the shaft slot is parallel to the lug row (confirmed by the user).
 import adsk.core, adsk.fusion, math
 
 NAME = 'Tay mimic v4 (ban 1-2)'
 OLD = ('Tay mimic (nua co):1', 'Tay mimic v2 (nua co):1', 'Tay mimic (ban thu 1-2):1', NAME + ':1')
 PLACE = (0.0, -8.5, 250.0)
-SHAFT = 20.0
+SHAFT = 15.0                  # shaft length from the case face (15 mm version)
+NUT_T, WASH_T = 2.5, 0.5      # M7 nut + washer on the bushing
+STACK = NUT_T + WASH_T
+CB_R = 7.5                    # child counterbore D15 (nut AF 11 -> corners D12.7, washer up to D14)
+SLOT_D = 7.5                  # split slot depth from the shaft tip
+RIB0 = SHAFT - SLOT_D + 1.0   # rib starts 1 mm above the slot bottom
+BORE_D, RIB_T = 6.05, 0.5     # keyed bore (0.2 tighter than v4.0) and rib thickness
+RIB_SPAN = BORE_D + 0.3
+STAD_T = 18.5                 # pot seat straight exit length toward the terminals
 J2, J3, J4 = 51.0, 111.0, 171.0
 # joint limits (deg), 3 deg inside the big arm's measured hard stops (CAD: J2 -128/+71, J3 +-110, J4 -29/none)
 LIM = {'J2': (-125, 68), 'J3': (-107, 107), 'J4': (-26, 150)}
@@ -26,7 +36,8 @@ UNION = adsk.fusion.BooleanTypes.UnionBooleanType
 INTER = adsk.fusion.BooleanTypes.IntersectionBooleanType
 
 PRINT_NAME = {'De': 'De + hop cong tac (in)', 'Joint 1': 'Vai J1 (in)', 'Joint 2': 'Khau 1 (in)',
-              'Joint 3': 'Khau 2 (in)', 'Joint 4': 'Co tay (in)', 'Joint 5': 'Tay cam J5 (in)'}
+              'Joint 3': 'Khau 2 (in)', 'Joint 4': 'Co tay (in)', 'Joint 5': 'Tay cam J5 (in)',
+              'Coupon': 'Mau thu lo truc (in)'}
 ORDER = ['Mimic De', 'Mimic Joint 1', 'Mimic Joint 2', 'Mimic Joint 3', 'Mimic Joint 4', 'Mimic Joint 5']
 Y, Z, X = (0, 1, 0), (0, 0, 1), (1, 0, 0)
 # pot: (tag, holder comp, child comp, face centre, axis body->bushing, lug dir, plate thickness)
@@ -116,13 +127,13 @@ def hull(c0, r0, c1, r1, z0, z1):
     return u(quad, cz(c0[0], c0[1], z0, z1, r0), cz(c1[0], c1[1], z0, z1, r1))
 
 
-# WH148 B10K per datasheet: case D17 x 6.2 + rear wafer 3.0 (9.2 total), anti-rotation tab at r 7.8 opposite the
-# terminals, bushing M7x0.75 x 7, shaft D6 knurled 18T, L = 20 from the case face, split slot 1 x 8 at the tip,
+# WH148 B10K per datasheet: case D17 x 6.2 + rear wafer 3.0 (9.2 total), anti-rotation tab at r 7.8 at 9 o'clock
+# (-w), bushing M7x0.75 x 7, shaft D6 knurled 18T, L = 15 from the case face, split slot 1 x 7.5 at the tip,
 # 3 terminals 1.0 wide at 5 mm pitch reaching 12.5 + 4 = 16.5 from the axis, terminal plane 1.9 from the back.
 POT_L, POT_R = 9.2, 8.5
 
 
-def hexnut(face, a, t, s0, s1, af=10.0):
+def hexnut(face, a, t, s0, s1, af=11.0):
     w = cross(a, t)
     c = add(face, a, (s0 + s1) / 2)
     n = obox(c, t, w, af, 2 * af, s1 - s0)
@@ -134,21 +145,22 @@ def hexnut(face, a, t, s0, s1, af=10.0):
 
 
 def pot_body(face, a, t, th=3.0):
-    """One body: WH148 case + wafer + tab + terminals + M7 bushing + hex nut + knurled split shaft."""
+    """One body: WH148 case + wafer + tab + terminals + M7 bushing + washer + hex nut + knurled split shaft."""
     w = cross(a, t)
     b = along(face, a, -6.2, 0, POT_R)                                           # metal case
     u(b, along(face, a, -POT_L, -6.2, 8.2),                                      # rear wafer
       obox(add(add(face, a, -POT_L + 1.5), t, 9.75), t, w, 5.5, 15, 3.0),        # terminal block
-      obox(add(add(face, t, -7.8), a, 0.75), t, w, 1.2, 2.0, 1.5),               # anti-rotation tab
+      obox(add(add(face, w, -7.8), a, 0.75), w, t, 1.2, 2.0, 1.5),               # anti-rotation tab, 9 o'clock (-w)
       d(along(face, a, 0, 7, 3.5), along(face, a, -0.1, 7.1, 3.0)),              # M7 bushing
-      hexnut(face, a, t, th, th + 2),
+      d(along(face, a, th, th + WASH_T, CB_R - 0.6), along(face, a, th - 0.1, th + WASH_T + 0.1, 3.6)),  # washer
+      hexnut(face, a, t, th + WASH_T, th + STACK),                               # M7 nut AF 11 x 2.5
       *[obox(add(add(add(face, a, -POT_L + 1.9), t, 14.5), w, 5 * k), t, w, 4, 1.0, 0.5) for k in (-1, 0, 1)])
     sh = along(face, a, 0, SHAFT, 3.0)
     for k in range(18):                                                          # 18T knurl
         g = math.radians(k * 20 + 10)
         rad = tuple(math.cos(g) * t[i] + math.sin(g) * w[i] for i in range(3))
-        d(sh, obox(add(add(face, a, (9 + SHAFT) / 2 + 0.1), rad, 3.0), rad, cross(a, rad), 0.8, 0.7, SHAFT - 9))
-    d(sh, obox(add(face, a, SHAFT - 4 + 0.1), a, t, 8.2, 1.0, 6.6))             # split slot, parallel to terminals
+        d(sh, obox(add(add(face, a, (7.5 + SHAFT) / 2 + 0.1), rad, 3.0), rad, cross(a, rad), 0.8, 0.7, SHAFT - 7.5))
+    d(sh, obox(add(face, a, SHAFT - SLOT_D / 2 + 0.1), a, t, SLOT_D + 0.2, 1.0, 6.6))   # split slot, parallel to terminals
     return u(b, sh)
 
 
@@ -165,13 +177,17 @@ def model():
     # ---- base: disc D90 + switch box at -X, hollow from below --------------------------------------------------
     de = u(cy(0, 0, 0, 12, 45), cy(0, 0, 12, 19.5, 13), box(-78, -35, 0, 22, -21, 21))
     d(de, cy(0, 0, -0.1, 8, 37), box(-75, -36, -0.1, 19, -18, 18),           # cavity: weights + wires
-      box(-19, -7, -0.1, 11, -8.5, 8.5),                                         # J1 lugs (pot goes in from below)
+      # (J1 lug exit = the stadium seat cut further down; pot goes in from below)
       box(-38, -7, 7, 11, -7, 7),                                            # J1 wire channel along the ceiling to the box
       box(-72.65, -53.35, 18.9, 22.1, -6.65, 6.65),                          # switch cut-out 19.3 x 13.3
       cy(-44, 0, 18.9, 22.1, 5),                                             # cable from the arm comes in here
-      box(-78.1, -74.9, 4.5, 11.5, -12, 12),                                 # JST-XH 8P window (back)
+      box(-75.0, -53.1, 4.5, 7.1, -21.1, -17.9),                             # 1x8 female header window (-Z side wall)
       box(38, 45.1, 11.4, 12.1, -0.6, 0.6),                                  # J1 zero mark (+X)
-      *[cy(41 * math.cos(math.radians(a)), 41 * math.sin(math.radians(a)), -0.1, 1, 4.2) for a in (45, 135, 225, 315)])
+      *[cy(40.0 * math.cos(math.radians(a)), 40.0 * math.sin(math.radians(a)), -0.1, 1, 4.2) for a in (45, 135, 225, 315)])
+    # header backstops (behind the socket ends, outside the pin row; body 8.5..9.1 assumed): one on the -X end wall,
+    # one on an L post from the -Z wall; both stand on the bed (y 0) so they print without support
+    u(de, box(-75.05, -74.1, 0, 7.1, -13.2, -11.6),
+      box(-53.9, -51.9, 0, 7.1, -13.2, -11.6), box(-53.1, -51.9, 0, 7.1, -18.05, -11.6))
     pr['De'] = de
     # ---- shoulder: turntable + neck + column to the J2 hub (all on the -Z side above y 38) ----------------------
     sh = u(cy(0, 0, 20, 26, 16.5), cy(0, 0, 26, 37.6, 6.5), hull((0, 33), 13, (0, J2), 12.5, -12.9, -0.5))
@@ -193,7 +209,9 @@ def model():
     pr['Joint 3'] = u(hull((0, J3), 10.5, (0, J4), 10.5, -10, -0.3), cz(0, J3, -17.5, -9, 7),
                       cz(0, J4, -17.5, -9, 7), stop_pin(J4, -90, LIM['J4'][0] + 3.5, 10.5, 2.5, 15, -0.4, 6))
     # ---- wrist: J4 hub + plate + J5 housing (axis X at y J4, z ZG) ---------------------------------------------
-    pr['Joint 4'] = u(hull((0, J4), 10.5, (18, J4), 10, 0.5, 12.9), cx(J4, ZG, 12, 30, 10.5))
+    # J5 housing R11 + straight sides up to its top (stadium shell around the stadium seat: 1.8 walls, no knife edge)
+    pr['Joint 4'] = u(hull((0, J4), 10.5, (18, J4), 10, 0.5, 12.9), cx(J4, ZG, 12, 30, 11),
+                      box(12, 30, J4, J4 + 11, ZG - 11, ZG + 11))
     # ---- J5 grip: D18 x 30, knurled, pointer ridge on top ------------------------------------------------------
     gr = u(cx(J4, ZG, 30.4, 60.4, 9), box(31.5, 59.5, J4 + 8, J4 + 10, ZG - 0.9, ZG + 0.9))
     for k in range(18):
@@ -201,33 +219,40 @@ def model():
         if abs(k * 20 - 90) < 15:
             continue
         n = (0, math.sin(ang), math.cos(ang))
-        d(gr, obox((45.4, J4 + 9 * n[1], ZG + 9 * n[2]), X, (0, -n[2], n[1]), 26, 1.2, 1.4))
+        d(gr, obox((46.2, J4 + 9 * n[1], ZG + 9 * n[2]), X, (0, -n[2], n[1]), 24.4, 1.2, 1.4))   # x 34..58.4 (clear of the D15 cbore)
     pr['Joint 5'] = gr
     # ---- pot seats in the holder, keyed hubs in the child -------------------------------------------------------
     pots = {}
     for tag, holder, child, face, a, t, th in POTS:
         w = cross(a, t)
-        lug_a = (-30, -5) if tag == 'J1' else (-30, 0.2)
+        s0 = -13 if tag == 'J5' else -30                                         # J5: stop at x 14, keep the J4 hub
+        rs = 9.2 if tag == 'J5' else 8.7                                         # J5 seat D18.4 (PETG fit)
+        lug_a = (-30, -5) if tag == 'J1' else (s0, 0.0)
         d(pr[holder],
-          along(face, a, -30, 0.0, 8.7),                                         # pot body seat D17.4, open behind
+          along(face, a, s0, 0.0, rs),                                           # pot body seat D17.4, open behind
+          obox(add(add(face, t, STAD_T / 2), a, sum(lug_a) / 2), t, w, STAD_T, 2 * rs, lug_a[1] - lug_a[0]),  # stadium exit
           along(face, a, -0.1, th + 0.1, 3.75),                                  # bushing hole
-          along(face, a, th, th + 2.3, 6.25),                                    # room for the M7 nut
-          obox(add(add(face, t, -7.8), a, th / 2), t, w, 2.0, 2.8, th + 0.4),    # anti-rotation tab slot
-          obox(add(add(face, t, 12.75), a, sum(lug_a) / 2), t, w, 11.5, 16.5, lug_a[1] - lug_a[0]))  # lug exit
-        d(pr[child], along(face, a, th + 0.4, th + 3.0, 6.5),                    # nut counterbore D13 (nut corners D11.55)
-          along(face, a, th + 2.9, 7.6, 3.75),                                   # journal on the bushing tip
-          along(face, a, 7.5, SHAFT + 0.6, 3.125))                               # keyed bore
-        u(pr[child], obox(add(face, a, (13 + SHAFT + 0.6) / 2), a, t, SHAFT + 0.6 - 13, 0.5, 6.4))   # rib
+          along(face, a, th, th + STACK + 0.3, CB_R))                            # room for washer + M7 nut
+        if tag != 'J5':                                                          # (J5's tab groove is cut below)
+            d(pr[holder], obox(add(add(face, w, -7.8), a, th / 2), w, t, 2.2, 3.0, th + 0.4))  # tab slot, 9 o'clock
+        d(pr[child], along(face, a, th + 0.4, th + STACK + 0.5, CB_R),           # counterbore D15 over washer + nut
+          along(face, a, th + STACK + 0.4, 7.6, 3.8),                            # relief over the bushing tip
+          along(face, a, 7.5, SHAFT + 0.6, BORE_D / 2))                          # keyed bore (blind)
+        u(pr[child], obox(add(face, a, (RIB0 + SHAFT + 0.6) / 2), a, t, SHAFT + 0.6 - RIB0, RIB_T, RIB_SPAN))   # rib
         pots[tag] = (holder, pot_body(face, a, t, th))
-    # J5 pot drops into the housing from the top (+Y), lugs up; tab slot below opens into the U-slot
-    d(pr['Joint 4'], box(17.4, 27, J4, J4 + 15, ZG - 8.9, ZG + 8.9), box(26.9, 30.1, J4, J4 + 15, ZG - 3.75, ZG + 3.75),
-      box(26.9, 30.1, J4 - 8.9, J4, ZG - 1.5, ZG + 1.5))
+    # J5 pot drops into the housing from the top (+Y), lugs up; the 9 o'clock tab (-Z) slides down a blind groove
+    d(pr['Joint 4'], box(26.9, 30.1, J4, J4 + 15, ZG - 3.9, ZG + 3.9),
+      box(27.0, 28.7, J4 - 1.5, J4 + 15, ZG - 9.2, ZG - 6.7),
+      box(11, 31, J4 - 12, J4 + 12, -1, 0.5))                                    # flat bottom at z 0.5 (J4 washer face)
+    # no knife edges where the 17.4 band leaves a round shell: trim flat from t0 = sqrt(R^2 - 9.9^2)
+    d(pr['Joint 2'], box(-12, 12, J3 - 12, J3 - math.sqrt(11 ** 2 - 9.9 ** 2), 10, 12.6))          # J3 boss above the bar
+    d(pr['Joint 4'], box(-11.5, -8.7, J4 - 11, J4 - math.sqrt(10.5 ** 2 - 9.9 ** 2), 3.5, 13))     # J4 hub, -X arc
     # wire room: 3 mm around the lugs, cut from the holder and from everything the lugs sweep past in the joint's range
     for tag, holder, other, jy, lo, hi in (('J2', 'Joint 1', 'Joint 2', J2, -LIM['J2'][1], -LIM['J2'][0]),
                                            ('J3', 'Joint 2', 'Joint 3', J3, -LIM['J3'][1], -LIM['J3'][0]),
                                            ('J4', 'Joint 4', 'Joint 3', J4, LIM['J4'][0], LIM['J4'][1])):
         face, a, t = [(p[3], p[4], p[5]) for p in POTS if p[0] == tag][0]
-        env = lambda: obox(add(add(face, t, 13), a, -6.5), t, cross(a, t), 14, 18, 7)
+        env = lambda: obox(add(add(face, t, 13), a, -6.5), t, cross(a, t), 14, 17.4, 7)
         d(pr[holder], env())
         ang = lo
         while ang <= hi:
@@ -237,12 +262,44 @@ def model():
             if e.boundingBox.intersects(pr[other].boundingBox):
                 d(pr[other], e)
             ang += 3
-    ghosts = {'De': [('Giac JST-XH 8P (uom)', box(-77, -71, 5, 11, -11.25, 11.25))]}
+    # header 21.2 x 2.0 x 12 (incl. pins), socket face 0.7 proud of the wall so its pins end 3 mm from the switch
+    # (socket body 8.5 = z -21.7..-13.2, 8 tails at 2.54 pitch x -72.9..-55.1 reach z -9.7)
+    ghosts = {'De': [('Header cai 1x8 (uom)', u(box(-74.6, -53.4, 4.8, 6.8, -21.7, -13.2),
+                                                box(-73.3, -54.7, 5.5, 6.1, -13.3, -9.7)))]}
+    # ---- test coupon: 4 keyed bores D6.25/6.15/6.05/5.95 (k+1 notches) x 4 rib rows 0.5/0.7/0.8/0.9 every 20 mm in z
+    # (row r+1 notches at the strip's -X end); print bore-up -------------------------------------------------------
+    cp = box(52, 133, 0, 2, -9, 69)
+    for row, (zr, rt) in enumerate(((0, RIB_T), (20, 0.7), (40, 0.8), (60, 0.9))):
+        for k, (xk, dk) in enumerate(((70, 6.25), (88, 6.15), (106, 6.05), (124, 5.95))):
+            u(cp, cy(xk, zr, 0, 10, 7))
+            d(cp, cy(xk, zr, 2, 10.1, dk / 2))
+            u(cp, box(xk - (dk + 0.3) / 2, xk + (dk + 0.3) / 2, 2, 8.4, zr - rt / 2, zr + rt / 2))
+            d(cp, *[box(xk - 4 + 1.6 * j, xk - 3.2 + 1.6 * j, 1.4, 2.1, zr - 9.1, zr - 7.5) for j in range(k + 1)])
+        d(cp, *[box(53 + 1.6 * j, 53.8 + 1.6 * j, 1.4, 2.1, zr - 2, zr + 2) for j in range(row + 1)])   # row marker
+    pr['Coupon'] = cp
     return pr, pots, ghosts
 
 
 # ---------------------------------------------------------------- fillets ------------------------------------------
-def _candidates(b, tried):
+def _in_seat(cname, p):
+    """True if point p (cm, component space) lies on a pot seat of this holder (circle + stadium band, case-face
+    plane included): a fillet there would grow into the pot. Same for the header window + backstops in the base."""
+    if cname == 'De' and -76 <= p.x * 10 <= -52 and p.y * 10 <= 8 and p.z * 10 <= -10:
+        return True
+    for tag, holder, child, face, a, t, th in POTS:
+        if holder != cname:
+            continue
+        w = cross(a, t)
+        q = (p.x * 10 - face[0], p.y * 10 - face[1], p.z * 10 - face[2])
+        s, tt, ww = (sum(q[i] * v[i] for i in range(3)) for v in (a, t, w))
+        rs = 9.2 if tag == 'J5' else 8.7
+        s_hi = 2.2 if tag == 'J5' else 0.3                                       # J5: + its tab groove
+        if (-14 if tag == 'J5' else -31) <= s <= s_hi and (math.hypot(tt, ww) <= rs + 0.6 or (0 <= tt <= STAD_T + 0.6 and abs(ww) <= rs + 0.6)):
+            return True
+    return False
+
+
+def _candidates(b, tried, cname=None):
     out = []
     for e in b.edges:
         if e.length < 0.25 or e.faces.count != 2:
@@ -252,7 +309,7 @@ def _candidates(b, tried):
             g = f.geometry
             if isinstance(g, (adsk.core.Torus, adsk.core.NurbsSurface)):
                 bad = True
-            if isinstance(g, adsk.core.Cylinder) and (g.radius < 0.69 or 0.85 < g.radius < 0.95):   # holes, pot seats
+            if isinstance(g, adsk.core.Cylinder) and (g.radius < 0.76 or 0.85 < g.radius < 0.95):   # holes, pot seats
                 bad = True
             if f.area < 0.08:
                 bad = True
@@ -263,6 +320,9 @@ def _candidates(b, tried):
         ok, p = ev.getPointAtParameter((t0 + t1) / 2)
         key = (round(p.x, 2), round(p.y, 2), round(p.z, 2))
         if key in tried:
+            continue
+        if cname and _in_seat(cname, p):
+            tried.add(key)
             continue
         n1 = e.faces.item(0).evaluator.getNormalAtPoint(p)[1]
         n2 = e.faces.item(1).evaluator.getNormalAtPoint(p)[1]
@@ -291,7 +351,7 @@ def soften(comp, name, r=0.15, chunk=8):
     fil = comp.features.filletFeatures
     tried, good, bad = set(), 0, 0
     for _ in range(400):
-        cands = _candidates(comp.bRepBodies.itemByName(name), tried)
+        cands = _candidates(comp.bRepBodies.itemByName(name), tried, comp.name.replace('Mimic ', ''))
         if not cands:
             break
         grp = cands[:chunk]
@@ -336,7 +396,7 @@ def build(fillet=True):
         for gn, gb in ghosts.get(cname, []):
             o.component.bRepBodies.add(gb, bf).name = gn
         bf.finishEdit()
-        if fillet and cname != 'Joint 5':
+        if fillet and cname not in ('Joint 5', 'Coupon'):
             log.append(soften(o.component, PRINT_NAME[cname]))
         occs[cname] = o
     for jn, parent, child, tag in JOINTS:
@@ -419,7 +479,7 @@ def _strip(potb, tag, shaft=True, nut=False):
     if shaft:
         d(t, along(fw, a, th + 0.05, SHAFT + 1, 3.3))
     if nut:
-        d(t, along(fw, a, th - 0.05, th + 2.1, 5.9))
+        d(t, along(fw, a, th - 0.05, th + STACK + 0.1, CB_R))
     return t
 
 
