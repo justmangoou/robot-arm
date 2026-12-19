@@ -15,11 +15,32 @@ void MasterPots::setup() {
   // The bus is only started on the first MIMIC 1, so GPIO6/7 stay untouched otherwise.
 }
 
-void MasterPots::enable(bool on) {
-  if (on && !wireStarted_) {
+void MasterPots::startWire() {
+  if (!wireStarted_) {
     Wire.begin(MASTER_SDA_PIN, MASTER_SCL_PIN, kMasterI2cHz);
     Wire.setTimeOut(kMasterI2cTimeoutMs);
     wireStarted_ = true;
+  }
+}
+
+void MasterPots::scan() {
+  startWire();
+  Serial.print("I2C");
+  int found = 0;
+  for (uint8_t addr = 0x08; addr <= 0x77; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf(" 0x%02X", addr);
+      found++;
+    }
+  }
+  Serial.print(found ? "\r\n" : " NONE\r\n");
+  step_ = Step::kStart;  // a reading in progress was interrupted: start that channel again
+}
+
+void MasterPots::enable(bool on) {
+  if (on) {
+    startWire();
   }
   on_ = on;
   step_ = Step::kStart;

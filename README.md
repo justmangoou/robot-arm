@@ -66,6 +66,7 @@ Open `pio device monitor`, type a command and press Enter. `?` lists them all wi
 | `BSPEED [v]`, `BFIX c r`, `BSCALE [k]` | base speed / step scale |
 | `LIM n a b`, `SETHOME`, `SETREACH`, `DB` | servo setup (saved) |
 | `MIMIC 1` / `MIMIC 0` | master arm: send `A j1 j2 j3 j4 j5 sw vref` (raw ADC counts, -1 = failed) every 20 ms / stop. `A ERR 0x48` = that module does not answer |
+| `I2C` | list the I2C addresses that answer on GPIO6/7 (should be `I2C 0x48 0x49`) |
 | `?` | help |
 
 Servos get no signal at power-up, so nothing moves until you command it. On its first command a joint starts from its last saved position (home if none), then ramps to the target. Servos are woken one at a time (`kServoWakeGapMs`). That first step is at full servo speed: if the joint was moved or sagged while off, it snaps back, so support the arm. Servo positions are commanded values, not measured.

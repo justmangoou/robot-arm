@@ -214,7 +214,7 @@ python tools/arm_app.py           # app
 | 3 | Sửa 2 lỗi review 14/12 (B1, B2) | **code xong 16/12, chưa thử trên tay thật** | Chi tiết bên dưới. Nhỏ, làm đầu tiên hoặc gộp với việc 2 (commit riêng) |
 | 4 | J5 đổi sang servo 180° (firmware + app) | **code xong 16/12** (Vinh đã thay servo); chưa nạp/thử trên tay thật | Chi tiết bên dưới |
 | 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
-| 6 | **Thử I2C tay master chỉ với USB, trước khi cắm 12 V** | **LÀM ĐẦU TIÊN** (19/12) | Gộp với việc 2: lệnh `I2C` + `MIMIC`. Chi tiết bên dưới |
+| 6 | **Thử I2C tay master chỉ với USB, trước khi cắm 12 V** | **đang làm** (19/12): I2C đạt; còn xoay từng khớp + 12 V | Gộp với việc 2: lệnh `I2C` + `MIMIC`. Chi tiết bên dưới |
 
 Thứ tự (cập nhật 19/12, tay master đã nối xong): **6 + 2 → 3 → 4 → 5**. Việc 3 nhỏ, chen vào lúc nào cũng được. Hạn: đã trễ mốc 18/12; master phải bám được trên tay thật **sớm nhất có thể** để Vinh tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
 
@@ -342,6 +342,7 @@ Thứ tự (cập nhật 19/12, tay master đã nối xong): **6 + 2 → 3 → 4
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-19 — coder — việc 6 bước 1–2 (chỉ USB, 12 V rút, master đứng yên ở tư thế home trong ảnh Vinh gửi): lệnh `I2C` mới → `I2C 0x48 0x49` ✔; `MIMIC 1` 50,2 dòng/s, không `A ERR` ✔. Số đo 5 s (trung bình / nhiễu max−min, đếm; 3,3 V ≈ 26 400): J1 20223 / **345**, J2 25905 / 5, J3 189 / 13, J4 17412 / **579**, J5 7505 / 11, sw 26409 / 5 (= HÚT), vref ≈ 0 (không nối). Nghi vấn: **J2 sát 3,3 V và J3 sát 0 V** dù đứng ở home (cuối tầm chiết áp, hay dây giữa chạm 3V3/GND?); **J1, J4 nhiễu 4–7°** (mạch 2 không tụ; dây/tiếp xúc chiết áp?). Tay lớn lúc đó (`P`, servo off): đế 109,0 · vai 117,5 · khuỷu 119,9 · cổ tay 55,1 · J5 8,9. Chưa xoay từng khớp, chưa cắm 12 V. Firmware nạp bằng env `robot_arm_local`
 - 2026-12-19 — head (Claude desktop) — Vinh báo tay master đã in, lắp, nối xong (cả công tắc, header, mạch 2). Ghi việc 6 (thử I2C chỉ USB trước 12 V, lệnh `I2C`), đổi thứ tự 6 + 2 → 3 → 4 → 5. ESP32 không cắm ở máy head nên chưa thử được gì trên phần cứng
 - 2026-12-17 — head (Claude desktop) — tay master bản in: chiết áp trục 15 mm (đai ốc + đệm 3 mm, hốc Ø15), hốc viên thuốc, vấu 9 giờ, lỗ trục Ø6,05 + gân 0,8 (chọn qua mẫu thử), header 1×8 ở vách bên hộp. STL ở `D:\Robot arm\in master\`
 - 2026-12-16 — coder — việc 3 (B1, B2), việc 2 (firmware `MIMIC`), việc 4 (J5 180° firmware + app); app chạy thử offscreen: LB/RB ra `JS * * * …` đúng. Chưa nạp board

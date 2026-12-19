@@ -10,10 +10,14 @@ class MasterPots {
   void update();  // call every loop
   void enable(bool on);
   bool enabled() const { return on_; }
+  // I2C command: list every address that answers on GPIO6/7 ("I2C 0x48 0x49" or "I2C NONE").
+  // Blocks for ~30 ms (112 addresses), so it only runs when typed, never at start-up.
+  void scan();
 
  private:
   enum class Step { kStart, kWait, kPoint, kRead };
 
+  void startWire();
   bool startConversion(const MasterChannel &ch);
   bool pointAtResult(uint8_t addr);
   bool readResult(uint8_t addr, int16_t &value);
