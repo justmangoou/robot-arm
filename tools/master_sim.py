@@ -1,0 +1,354 @@
+"""Master arm simulation: the small master arm drawn live from its pots, next to the big arm pose
+it would command (1:1 joint angles). Nothing is sent that moves the arm: only P and MIMIC 1/0.
+
+Run:  python tools/master_sim.py [COM4] [--home-now]
+Close the arm app and the monitor first (one program per serial port).
+
+Home: put the master in its start pose and press "Đặt home = tư thế hiện tại". The master's pots
+at that moment are paired with the big arm's current angles (from the board, P). From then on
+each joint = its home angle + the pot's turn since home (WH148: ~88 counts per degree), times
+the joint's sign ("Đảo" if the drawing turns the wrong way). Saved in settings.json, key "master".
+"""
+import math
+import re
+import sys
+import time
+from pathlib import Path
+
+import serial
+from serial.tools import list_ports
+from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import (QApplication, QCheckBox, QGridLayout, QHBoxLayout, QLabel,
+                               QPushButton, QVBoxLayout, QWidget)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from armapp import kinematics as k  # noqa: E402
+from armapp import settings as cfg  # noqa: E402
+from armapp.master_filter import COUNTS_PER_DEG, MasterFilter  # noqa: E402
+
+# Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
+M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
+JOINTS = ["J1 đế", "J2 vai", "J3 khuỷu", "J4 cổ tay", "J5 xoay"]
+SERVO = ["base", "shoulder", "elbow", "wrist", "gripper"]
+RE_SERVO = re.compile(r"^S(\d) +(\S+) +(-?[\d.]+)( off)?\s+\(GPIO\d+, (-?[\d.]+) to (-?[\d.]+)\)")
+RE_BASE = re.compile(r"^base\s+(-?[\d.]+)")
+VOLT = 4.096 / 32768
+
+
+def ok_data(sim):
+    return time.monotonic() - sim.last_ok < 0.3 and all(c is not None for c in sim.counts)
+
+
+def find_port():
+    for p in list_ports.comports():
+        if "303A" in (p.hwid or "").upper():
+            return p.device
+    ports = [p.device for p in list_ports.comports()]
+    return ports[0] if ports else "COM4"
+
+
+def chain_len(q, h, l1, l2, l4):
+    """Side-view points [base top, J2, J3, J4, tip] for tilts q (same maths as kinematics.chain)."""
+    pts = [(0.0, 0.0), (0.0, h)]
+    ang, x, z = 0.0, 0.0, h
+    for length, d in ((l1, q[0]), (l2, q[1]), (l4, q[2] + k.TOOL_OFFSET)):
+        ang += d
+        x += length * math.sin(math.radians(ang))
+        z += length * math.cos(math.radians(ang))
+        pts.append((x, z))
+    return pts
+
+
+class SideView(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setMinimumSize(420, 280)
+        self.big = None     # big arm tilts (a1, a2, a3), now
+        self.master = None  # master tilts, drawn x2 over the big arm
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), QColor("#14171c"))
+        w, h = self.width(), self.height()
+        s = min(w / 560, h / 420)
+        ox, oy = w * 0.45, h * 0.88
+        pt = lambda x, z: QPointF(ox + x * s, oy - z * s)
+        p.setPen(QPen(QColor("#30363d"), 1))
+        p.drawLine(pt(-280, 0), pt(280, 0))
+        p.setPen(QColor("#8b949e"))
+        p.drawText(10, 20, "Nhìn ngang. Xám = tay lớn sẽ tới (góc khớp 1:1). Xanh = tay master (vẽ ×2).")
+
+        def arm(q, lengths, color, width):
+            pts = [pt(*xy) for xy in chain_len(q, *lengths)]
+            p.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            for a, b in zip(pts, pts[1:]):
+                p.drawLine(a, b)
+            p.setBrush(QColor(color))
+            for c in pts[1:4]:
+                p.drawEllipse(c, width * 0.7, width * 0.7)
+            p.drawEllipse(pts[-1], width * 0.9, width * 0.9)
+
+        if self.big is not None:
+            arm(self.big, (k.H, k.L1, k.L2, k.L4), "#6e7681", 14)
+        if self.master is not None:
+            arm(self.master, (k.H, 2 * M_L1, 2 * M_L2, 2 * M_L4), "#5fa8ff", 5)
+
+
+class Dial(QWidget):
+    """Top view: an angle as a needle (base turn, or J5 gripper turn)."""
+
+    def __init__(self, title):
+        super().__init__()
+        self.title = title
+        self.setMinimumSize(140, 140)
+        self.big = self.master = None
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.fillRect(self.rect(), QColor("#14171c"))
+        w, h = self.width(), self.height()
+        c = QPointF(w / 2, h / 2 + 8)
+        r = min(w, h) / 2 - 22
+        p.setPen(QPen(QColor("#30363d"), 2))
+        p.drawEllipse(c, r, r)
+        p.setPen(QColor("#8b949e"))
+        p.drawText(8, 16, self.title)
+        for ang, color, width in ((self.big, "#6e7681", 10), (self.master, "#5fa8ff", 4)):
+            if ang is None:
+                continue
+            a = math.radians(ang)
+            p.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(c, QPointF(c.x() + r * math.sin(a), c.y() - r * math.cos(a)))
+
+
+class Sim(QWidget):
+    def __init__(self, port, home_now=False):
+        super().__init__()
+        self.home_now = home_now  # --home-now: take home 2 s after the first data
+        self.t_start = time.monotonic()
+        self.setWindowTitle(f"Mô phỏng tay master — {port}")
+        self.setStyleSheet("QWidget{background:#14171c;color:#e6e6e6} QPushButton{padding:6px 14px}")
+        self.ser = serial.Serial(None, 115200, timeout=0)
+        self.ser.port = port
+        self.ser.dtr = False  # no reset on open (see master_monitor.py)
+        self.ser.rts = False
+        self.ser.open()
+        self.buf = b""
+        self.filt = MasterFilter()
+        self.counts = [None] * 5   # filtered
+        self.sw = None
+        self.last_ok = 0.0
+        self.last_ask = 0.0
+        self.board = {}            # servo name -> (angle, lo, hi); "base" -> angle
+        self.s = cfg.load()
+        self.cal = k.Calib(self.s["upright"], self.s["trim"], self.s["flip"], self.s.get("wrist_cal") or [])
+        k.L4 = float(self.s.get("tool_len", k.L4))
+        m = self.s.get("master") or {}
+        self.home_counts = m.get("home_counts")
+        self.home_deg = m.get("home_deg")      # [base deg, a1, a2, a3 tilts, J5 servo deg]
+        self.sign = m.get("sign") or [1, 1, 1, 1, 1]
+
+        big = QFont()
+        big.setPointSize(12)
+        self.status = QLabel("Đang chờ dữ liệu…")
+        self.status.setFont(big)
+        self.side = SideView()
+        self.dial_b = Dial("Đế J1 (nhìn từ trên)")
+        self.dial_5 = Dial("J5 xoay đầu hút")
+        grid = QGridLayout()
+        heads = ["Khớp", "Chiết áp", "Đã xoay từ home", "Góc master", "Lệnh cho tay lớn", "Đảo"]
+        for c, t in enumerate(heads):
+            lab = QLabel(t)
+            lab.setStyleSheet("color:#8b949e")
+            grid.addWidget(lab, 0, c)
+        mono = QFont("Consolas")
+        mono.setPointSize(11)
+        self.rows = []
+        for i, n in enumerate(JOINTS):
+            labs = [QLabel(n)] + [QLabel("–") for _ in range(4)]
+            for lab in labs[1:]:
+                lab.setFont(mono)
+            flip = QCheckBox()
+            flip.setChecked(self.sign[i] < 0)
+            flip.toggled.connect(lambda on, i=i: self.set_sign(i, on))
+            for c, wdg in enumerate(labs + [flip]):
+                grid.addWidget(wdg, i + 1, c)
+            self.rows.append(labs)
+        self.sw_l = QLabel("Công tắc: –")
+        self.sw_l.setFont(big)
+        home = QPushButton("Đặt home = tư thế hiện tại")
+        home.clicked.connect(self.set_home)
+        ask = QPushButton("Đọc lại tay lớn (P)")
+        ask.clicked.connect(lambda: self.ser.write(b"P\n"))
+        self.home_l = QLabel()
+        self.home_l.setStyleSheet("color:#8b949e")
+        self.home_l.setWordWrap(True)
+
+        # left: drawings; right: numbers and buttons (fits a 1366x768 laptop screen)
+        dials = QHBoxLayout()
+        dials.addWidget(self.dial_b)
+        dials.addWidget(self.dial_5)
+        left = QVBoxLayout()
+        left.addWidget(self.side, 3)
+        left.addLayout(dials, 2)
+        right = QVBoxLayout()
+        right.addWidget(self.status)
+        right.addLayout(grid)
+        right.addWidget(self.sw_l)
+        right.addWidget(ask)
+        right.addWidget(home)
+        right.addWidget(self.home_l)
+        right.addStretch()
+        lay = QHBoxLayout(self)
+        lay.addLayout(left, 3)
+        lay.addLayout(right, 2)
+        avail = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(1300, avail.width() - 40), min(700, avail.height() - 40))
+        self.move(avail.x() + 20, avail.y() + 10)
+        self.show_home()
+
+        self.ser.write(b"P\n")
+        self.timer = QTimer(self, interval=30, timeout=self.poll)
+        self.timer.start()
+
+    # ---------- home / sign ----------
+
+    def big_now(self):
+        """Big arm as the board last reported it: [base, a1, a2, a3, J5 servo], or None."""
+        if not all(n in self.board for n in SERVO):
+            return None
+        q = self.cal.tilts([self.board[n][0] for n in k.ARM])
+        return [self.board["base"][0], *q, self.board["gripper"][0]]
+
+    def set_home(self):
+        big = self.big_now()
+        if big is None or any(c is None for c in self.counts):
+            self.home_l.setText("Chưa đặt được: chưa có đủ số đo tay master hoặc góc tay lớn (bấm \"Đọc lại tay lớn\").")
+            return
+        self.home_counts = [round(c, 1) for c in self.counts]
+        self.home_deg = [round(v, 2) for v in big]
+        self.save()
+        self.show_home()
+
+    def set_sign(self, i, on):
+        self.sign[i] = -1 if on else 1
+        self.save()
+
+    def save(self):
+        s = cfg.load()  # fresh copy: only the "master" key changes
+        m = s.get("master") or {}
+        m.update({"home_counts": self.home_counts, "home_deg": self.home_deg, "sign": self.sign})
+        s["master"] = m
+        cfg.save(s)
+
+    def show_home(self):
+        if self.home_counts is None:
+            self.home_l.setText("Chưa có home. Đặt tay master ở tư thế bắt đầu (tay lớn cũng ở đúng tư thế đó), "
+                                "rồi bấm \"Đặt home = tư thế hiện tại\".")
+        else:
+            d = self.home_deg
+            self.home_l.setText(f"Home đã lưu: chiết áp {self.home_counts}  ↔  tay lớn đế {d[0]:.1f}°, "
+                                f"vai/khuỷu/cổ tay (góc nghiêng) {d[1]:.1f}° / {d[2]:.1f}° / {d[3]:.1f}°, J5 servo {d[4]:.1f}°. "
+                                "Khớp nào vẽ quay ngược chiều tay thật: tích \"Đảo\".")
+
+    # ---------- serial ----------
+
+    def poll(self):
+        try:
+            self.buf += self.ser.read(16384)
+        except serial.SerialException as e:
+            self.status.setText(f"Mất cổng serial: {e}")
+            return
+        now = time.monotonic()
+        if now - self.last_ok > 1.0 and now - self.last_ask > 1.0:
+            self.ser.write(b"MIMIC 1\n")
+            self.last_ask = now
+        *done, self.buf = self.buf.split(b"\n")
+        for raw in done:
+            ln = raw.decode(errors="replace").strip()
+            if ln.startswith("A ") and not ln.startswith("A ERR"):
+                try:
+                    vals = [int(v) for v in ln.split()[1:8]]
+                except ValueError:
+                    continue
+                if len(vals) < 7:
+                    continue
+                self.last_ok = now
+                self.counts = self.filt.feed(vals[:5], now)
+                self.sw = vals[5]
+                continue
+            m = RE_SERVO.match(ln)
+            if m:
+                self.board[m.group(2)] = (float(m.group(3)), float(m.group(5)), float(m.group(6)))
+                continue
+            m = RE_BASE.match(ln)
+            if m:
+                self.board["base"] = (float(m.group(1)), -175.0, 175.0)
+        if self.home_now and now - self.t_start > 2.5 and ok_data(self) and self.big_now() is not None:
+            self.home_now = False
+            self.set_home()
+        self.render(now)
+
+    # ---------- drawing ----------
+
+    def render(self, now):
+        ok = now - self.last_ok < 0.3
+        self.status.setText("● Đang nhận số đo tay master" if ok else "● Mất tín hiệu tay master (kiểm tra dây I2C)")
+        self.status.setStyleSheet("color:#3fb950" if ok else "color:#ff7b72")
+        if self.sw is not None:
+            suck = self.sw * VOLT > 2.0
+            self.sw_l.setText("Công tắc: HÚT" if suck else "Công tắc: NHẢ")
+            self.sw_l.setStyleSheet("color:#ffa657" if suck else "color:#3fb950")
+        big = self.big_now()
+        self.side.big = big[1:4] if big else None
+        self.dial_b.big = big[0] if big else None
+        self.dial_5.big = (big[4] - 90) if big else None
+        if self.home_counts is None or any(c is None for c in self.counts):
+            for i, labs in enumerate(self.rows):
+                c = self.counts[i]
+                labs[1].setText("–" if c is None else f"{c:7.0f}")
+            self.side.master = None
+            self.dial_b.master = self.dial_5.master = None
+        else:
+            turned = [self.sign[i] * (self.counts[i] - self.home_counts[i]) / COUNTS_PER_DEG for i in range(5)]
+            mdeg = [self.home_deg[i] + turned[i] for i in range(5)]
+            servo_arm = self.cal.servos(mdeg[1:4])
+            cmd = [mdeg[0], *servo_arm, mdeg[4]]
+            for i, labs in enumerate(self.rows):
+                labs[1].setText(f"{self.counts[i]:7.0f}")
+                labs[2].setText(f"{turned[i]:+7.1f}°")
+                labs[3].setText(f"{mdeg[i]:7.1f}°")
+                name = SERVO[i]
+                lo, hi = self.board.get(name, (0, -1e9, 1e9))[1:]
+                out = not (lo <= cmd[i] <= hi)
+                labs[4].setText(f"{name} {cmd[i]:6.1f}°" + ("  NGOÀI GIỚI HẠN" if out else ""))
+                labs[4].setStyleSheet("color:#ff7b72" if out else "")
+            self.side.master = mdeg[1:4]
+            self.dial_b.master = mdeg[0]
+            self.dial_5.master = mdeg[4] - 90
+        self.side.update()
+        self.dial_b.update()
+        self.dial_5.update()
+
+    def closeEvent(self, e):
+        try:
+            self.ser.write(b"MIMIC 0\n")
+            self.ser.close()
+        except serial.SerialException:
+            pass
+        super().closeEvent(e)
+
+
+def main():
+    app = QApplication(sys.argv)
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    w = Sim(args[0] if args else find_port(), home_now="--home-now" in sys.argv)
+    w.showMaximized()  # always fits, whatever the screen and Windows scaling
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

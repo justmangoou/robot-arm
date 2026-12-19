@@ -34,7 +34,7 @@ def load() -> dict:
         for k, v in saved.items():
             if isinstance(v, dict) and isinstance(data.get(k), dict):
                 data[k].update(v)
-            elif k in data:
+            else:  # keys without a default (taught points "pick", master arm "master") are kept too
                 data[k] = v
     except (OSError, ValueError):
         pass
