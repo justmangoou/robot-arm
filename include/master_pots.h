@@ -17,7 +17,10 @@ class MasterPots {
  private:
   enum class Step { kStart, kWait, kPoint, kRead };
 
-  void startWire();
+  void startWire();  // recoverBus() + beginWire(), only if not started yet
+  void beginWire();
+  void endWire();
+  bool recoverBus();
   bool startConversion(const MasterChannel &ch);
   bool pointAtResult(uint8_t addr);
   bool readResult(uint8_t addr, int16_t &value);
@@ -31,6 +34,8 @@ class MasterPots {
   int index_ = 0;
   uint32_t startUs_ = 0;
   uint32_t lastReportMs_ = 0;
+  uint32_t lastGoodMs_ = 0;     // last channel read without error
+  uint32_t lastRecoverMs_ = 0;  // last bus recovery while MIMIC is on
   int16_t counts_[kMasterNumChannels] = {};
   bool valid_[kMasterNumChannels] = {};
   uint32_t lastErrorMs_[2] = {};  // per module, 0x48 and 0x49

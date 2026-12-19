@@ -15,7 +15,51 @@ void MasterPots::setup() {
   // The bus is only started on the first MIMIC 1, so GPIO6/7 stay untouched otherwise.
 }
 
-void MasterPots::startWire() {
+// Frees a bus that an ADS1115 is holding. When the ESP32 resets in the middle of a read (opening
+// the serial port can reset it), the ADS is still powered from 3V3 and may keep driving SDA low,
+// waiting for clock pulses that never come: then no module answers at all, and resetting the
+// ESP32 does not help. Clock SCL until SDA is let go (at most 9 bits), then send a STOP.
+// Both lines use the ESP32's own pull-ups too, so a line with nothing on it does not read as low.
+// Says something only if the bus was stuck, or still is (a short to GND, a module without 3V3).
+bool MasterPots::recoverBus() {
+  endWire();
+  constexpr uint8_t kOpenDrainPullup = OUTPUT_OPEN_DRAIN | PULLUP;
+  pinMode(MASTER_SDA_PIN, INPUT_PULLUP);
+  pinMode(MASTER_SCL_PIN, kOpenDrainPullup);
+  digitalWrite(MASTER_SCL_PIN, HIGH);
+  delayMicroseconds(20);
+  bool wasStuck = digitalRead(MASTER_SDA_PIN) == LOW;
+  for (int i = 0; i < 9 && digitalRead(MASTER_SDA_PIN) == LOW; i++) {
+    digitalWrite(MASTER_SCL_PIN, LOW);
+    delayMicroseconds(10);
+    digitalWrite(MASTER_SCL_PIN, HIGH);
+    delayMicroseconds(10);
+  }
+  // STOP: SDA goes high while SCL is high
+  pinMode(MASTER_SDA_PIN, kOpenDrainPullup);
+  digitalWrite(MASTER_SDA_PIN, LOW);
+  delayMicroseconds(10);
+  digitalWrite(MASTER_SCL_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(MASTER_SDA_PIN, HIGH);
+  delayMicroseconds(20);
+  bool sdaFree = digitalRead(MASTER_SDA_PIN) == HIGH;
+  bool sclFree = digitalRead(MASTER_SCL_PIN) == HIGH;
+  if (wasStuck || !sdaFree || !sclFree) {
+    Serial.printf("I2C bus %s (SDA %s, SCL %s)\r\n", sdaFree && sclFree ? "freed" : "STILL STUCK",
+                  sdaFree ? "high" : "LOW", sclFree ? "high" : "LOW");
+  }
+  return sdaFree && sclFree;
+}
+
+void MasterPots::endWire() {
+  if (wireStarted_) {
+    Wire.end();
+    wireStarted_ = false;
+  }
+}
+
+void MasterPots::beginWire() {
   if (!wireStarted_) {
     Wire.begin(MASTER_SDA_PIN, MASTER_SCL_PIN, kMasterI2cHz);
     Wire.setTimeOut(kMasterI2cTimeoutMs);
@@ -23,8 +67,35 @@ void MasterPots::startWire() {
   }
 }
 
+// First use of the bus: free it first, in case a module was left mid-read before a reset.
+void MasterPots::startWire() {
+  if (!wireStarted_) {
+    recoverBus();
+    beginWire();
+  }
+}
+
+// Reads one bus line three ways to tell a fault apart:
+//   "ok"       high even with the ESP32's pull-down on: the module's pull-up (to its VDD) is there
+//   "open"     follows the ESP32's own pull: nothing on the wire (broken wire / wrong pin)
+//   "LOW"      low even with the ESP32's pull-up: shorted to GND, or the module has no 3V3
+static const char *probeLine(uint8_t pin) {
+  pinMode(pin, INPUT_PULLDOWN);
+  delayMicroseconds(200);
+  bool downHigh = digitalRead(pin) == HIGH;
+  pinMode(pin, INPUT_PULLUP);
+  delayMicroseconds(200);
+  bool upHigh = digitalRead(pin) == HIGH;
+  pinMode(pin, INPUT);
+  return downHigh ? "ok" : (upHigh ? "open" : "LOW");
+}
+
 void MasterPots::scan() {
-  startWire();
+  endWire();
+  Serial.printf("I2C lines: SDA(GPIO%d) %s, SCL(GPIO%d) %s\r\n", MASTER_SDA_PIN, probeLine(MASTER_SDA_PIN),
+                MASTER_SCL_PIN, probeLine(MASTER_SCL_PIN));
+  recoverBus();  // always: a scan is what you run when nothing answers
+  beginWire();
   Serial.print("I2C");
   int found = 0;
   for (uint8_t addr = 0x08; addr <= 0x77; addr++) {
@@ -46,6 +117,7 @@ void MasterPots::enable(bool on) {
   step_ = Step::kStart;
   index_ = 0;
   lastReportMs_ = millis();
+  lastGoodMs_ = lastRecoverMs_ = millis();
   for (int i = 0; i < kMasterNumChannels; i++) {
     valid_[i] = false;
   }
@@ -57,6 +129,16 @@ void MasterPots::enable(bool on) {
 
 void MasterPots::update() {
   if (!on_) {
+    return;
+  }
+  // Nothing read for a while: a module may be holding the bus (see recoverBus). Free it, at most
+  // once per kMasterErrorMs; it takes well under a millisecond, so the stepper hardly notices.
+  uint32_t now = millis();
+  if (now - lastGoodMs_ >= kMasterErrorMs && now - lastRecoverMs_ >= kMasterErrorMs) {
+    lastRecoverMs_ = now;
+    recoverBus();
+    beginWire();
+    step_ = Step::kStart;
     return;
   }
 
@@ -90,6 +172,7 @@ void MasterPots::update() {
       if (readResult(ch.addr, value)) {
         counts_[index_] = value;
         valid_[index_] = true;
+        lastGoodMs_ = millis();
         nextChannel();
       } else {
         fail(ch.addr);
