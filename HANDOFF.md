@@ -22,6 +22,7 @@
 - **Bản điều khiển trình duyệt** (`arm_control.html`, `arm_bridge.py`) đã xóa; chỉ dùng app Python.
 - **Không cần giả lập/test** trong repo lúc này.
 - **Context toàn dự án** (cơ khí, mạch, đề bài, brief báo cáo, ảnh) nằm ở `docs/context/`. Mục lục + bảng mâu thuẫn + lỗi code đã review: `docs/context/CONTEXT_INDEX.md`. Nguồn chuẩn theo chủ đề: nối chân → `MACH_DIEN_NOI_CHAN.md`; cơ khí/kế hoạch → `PROJECT_CONTEXT_ROBOT_ARM.md`; vật/khay → `DE_BAI_GAP_VAT.md`; báo cáo → `BRIEF_BAO_CAO_TINH_TOAN.md`. Chỗ context khác code: **code + mục 0 này đúng hơn**, trừ các mục ghi "CHƯA CHỐT" trong CONTEXT_INDEX mục 3 (hỏi Vinh).
+- **Cập nhật 19/12 — tay master ĐÃ IN, LẮP VÀ NỐI XONG** (Vinh): 5 chiết áp WH148 B10K trục 15 mm, công tắc gạt 3 chân trên hộp ở đế, header 1×8 ở vách bên hộp, cáp 8 sợi về mạch 2 (2 × ADS1115) trong hộp, 4 dây I2C sang ESP32. **Chưa cấp điện thử lần nào.** Trình tự bắt buộc: thử I2C chỉ với USB (việc 6, mục 7) → đạt rồi mới cắm 12 V. STL và script Fusion: `D:\Robot arm\in master\`, `docs/context/hinh/src/fusion_mimic_v4.py`.
 - **Phần cứng tay master đã chốt trong `MACH_DIEN_NOI_CHAN.md` mục 6:** 2 × ADS1115 (0x48, 0x49) trên I2C GPIO6 (SDA) / GPIO7 (SCL) của chính ESP32 này. **Cập nhật 14/12: 2 ADS nằm trên MẠCH 2 trong hộp** (cạnh mạch 1, nối 4 dây ngắn); tay master nối về hộp bằng **cáp 8 sợi** (3V3, GND, J1–J5, SW). Sơ đồ mới: `docs/context/hinh/03_mach_tay_master_v2.png`. Không dùng ESP32 thứ hai, không ESP-NOW. Câu 2 ở mục 7 vì vậy đã có lời đáp về phần cứng; còn lại là đọc trong firmware hay app tính (chưa chốt).
 
 ## 1. Repo và GitHub
@@ -50,12 +51,13 @@
 | J2 vai (S0) | servo 20 kg | 0 |
 | J3 khuỷu (S1) | MG996R | 1 |
 | J4 cổ tay (S2) | MG90S (đã thay con mới vì con cũ cháy) | 3 |
-| J5 xoay đầu hút (S3) | **MG90S 360° (quay liên tục)** | 10 |
+| J5 xoay đầu hút (S3) | **MG90S 360° (quay liên tục)** — sẽ thay MG90S 180° (đã mua, việc 4) | 10 |
 | Bơm + van 3/2 | một module HW-517 | 5 |
+| Tay master (19/12: đã nối) | 2 × ADS1115 (0x48, 0x49) trên mạch 2 | SDA 6, SCL 7 |
 
 - Board: ESP32-C3 SuperMini, serial qua USB CDC 115200.
 - Nguồn: 12 V cho TMC2208; buck XL4016 5,5 V cho servo, bơm, van.
-- GPIO6/7 (trước là AS5600) giờ để trống.
+- GPIO6/7 (trước là AS5600) giờ là I2C của tay master.
 - Hình học (mm): H 103, L1 115, L2 120, **L4 114,5** (từ trục cổ tay đến mặt núm hút; đầu hút được làm dài thêm 11 mm). `TOOL_OFFSET` 90°.
 
 ## 3. Cấu trúc code
@@ -204,8 +206,38 @@ python tools/arm_app.py           # app
 | 3 | Sửa 2 lỗi review 14/12 (B1, B2) | **sẵn sàng cho coder** (Vinh duyệt 14/12) | Chi tiết bên dưới. Nhỏ, làm đầu tiên hoặc gộp với việc 2 (commit riêng) |
 | 4 | J5 đổi sang servo 180° (firmware + app) | **sẵn sàng cho coder**; nạp thử khi Vinh đã thay servo | Chi tiết bên dưới |
 | 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
+| 6 | **Thử I2C tay master chỉ với USB, trước khi cắm 12 V** | **LÀM ĐẦU TIÊN** (19/12) | Gộp với việc 2: lệnh `I2C` + `MIMIC`. Chi tiết bên dưới |
 
-Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thật trước **~18/12** để Vinh còn tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
+Thứ tự (cập nhật 19/12, tay master đã nối xong): **6 + 2 → 3 → 4 → 5**. Việc 3 nhỏ, chen vào lúc nào cũng được. Hạn: đã trễ mốc 18/12; master phải bám được trên tay thật **sớm nhất có thể** để Vinh tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
+
+### Việc 6: thử I2C tay master (chỉ USB, CHƯA cắm 12 V)
+
+**Vì sao:** mạch 2 và tay master mới nối, chưa cấp điện lần nào. Thử bus I2C khi chỉ có USB thì nếu nối sai cũng không có 6 V/12 V nào chạm vào GPIO, và servo không có nguồn nên không giật.
+
+**Phần Vinh làm trước (đồng hồ vạn năng, RÚT HẾT USB và 12 V):**
+1. Thang đo thông mạch (kêu bíp):
+   - GPIO6 của ESP32 ↔ chân **SDA** của cả hai ADS: kêu. GPIO7 ↔ **SCL** cả hai: kêu.
+   - SDA ↔ SCL: **không** kêu. 3V3 ↔ GND: **không** kêu.
+   - ADS #1 chân **ADDR ↔ GND**: kêu. ADS #2 chân **ADDR ↔ 3V3**: kêu.
+   - Chân **VDD** của cả hai ADS ↔ **3V3** của ESP32: kêu. VDD ↔ đường 5 V / 6 V / 12 V: **không** kêu. (Quan trọng: module ADS có điện trở kéo SDA/SCL lên VDD; VDD mà nhầm sang 5–6 V là đưa 5–6 V vào GPIO6/7.)
+2. Thang đo điện trở, ở đầu header 1×8 phía hộp: giữa 3V3 và từng dây J1…J5, xoay chiết áp tương ứng hết tầm thì số đi từ ~0 tới ~10 kΩ (không xoay được đủ tầm thì ít nhất phải đổi liên tục).
+3. Cắm **chỉ USB** (12 V vẫn rút). Thang V DC, que đen ở GND: VDD của mỗi ADS ≈ 3,3 V; SDA và SCL lúc nghỉ ≈ 3,3 V (**không** được 5 V); dây công tắc ≈ 3,3 V khi gạt phía HÚT, ≈ 0 V khi gạt phía NHẢ.
+
+**Phần coder (firmware, cùng commit với việc 2):**
+- Thêm lệnh console **`I2C`**: quét địa chỉ 0x08–0x77 trên `Wire` (GPIO6/7), in `I2C 0x48 0x49` (hoặc `I2C NONE`). Chỉ chạy khi gõ lệnh, không tự chạy lúc khởi động. Thêm vào `?` và README.
+- Nạp firmware **chỉ với USB**. Thử theo thứ tự:
+  1. `I2C` → phải thấy đúng **0x48 và 0x49**. Thiếu một con thì dừng, ghi vào mục 7 cột Ghi chú (nghi: ADDR nối sai, lỏng dây, thiếu VDD).
+  2. `MIMIC 1` → 50 dòng `A …`/giây. Xoay **lần lượt từng khớp master** hết tầm: ghi lại khớp nào làm đổi cột nào và số nhỏ nhất / lớn nhất (thang ±4,096 V: 3,3 V ≈ 26 400 đếm). Nếu khớp nào nhảy cột khác bảng kênh ở việc 2 → **sửa bảng kênh trong `config.h`** theo thực tế, không bắt Vinh hàn lại.
+  3. Gạt công tắc: cột `sw` phải đổi ~0 ↔ ~26 400.
+  4. Để master đứng yên 10 s: ghi độ nhiễu mỗi cột (số lớn nhất − nhỏ nhất). Dùng để chọn tham số lọc ở việc 5.
+- Ghi kết quả (địa chỉ tìm thấy, bảng khớp → cột, tầm số, độ nhiễu) vào mục 8 nhật ký.
+
+**Sau khi I2C đạt mới cắm 12 V:**
+1. Vinh cắm 12 V; đo đầu ra XL4016 ≈ 6,0 V như cũ.
+2. Chạy lại `MIMIC 1`: số vẫn đều, không có `A ERR` khi servo và bơm chạy (`U1`, rồi `U0`; gõ `S0 <góc hiện tại>` cho vai chạy nhẹ).
+3. Thử mục "Xong khi" số 4 của việc 2 (đế `B 90` / `B -90` khi đang `MIMIC 1`: motor êm, về `B 0` vẫn trùng vạch).
+
+**Xong khi:** tìm thấy 0x48 + 0x49; cả 5 chiết áp và công tắc đổi đúng cột, đủ tầm; có 12 V vẫn không `A ERR`; kết quả đã ghi vào HANDOFF.
 
 ### Việc 3: sửa 2 lỗi firmware (review 14/12)
 
@@ -301,6 +333,9 @@ Thứ tự: **3 → 2 → 4 → 5**. Hạn: master phải chạy trên tay thậ
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+
+- 2026-12-19 — head (Claude desktop) — Vinh báo tay master đã in, lắp, nối xong (cả công tắc, header, mạch 2). Ghi việc 6 (thử I2C chỉ USB trước 12 V, lệnh `I2C`), đổi thứ tự 6 + 2 → 3 → 4 → 5. ESP32 không cắm ở máy head nên chưa thử được gì trên phần cứng
+- 2026-12-17 — head (Claude desktop) — tay master bản in: chiết áp trục 15 mm (đai ốc + đệm 3 mm, hốc Ø15), hốc viên thuốc, vấu 9 giờ, lỗ trục Ø6,05 + gân 0,8 (chọn qua mẫu thử), header 1×8 ở vách bên hộp. STL ở `D:\Robot arm\in master\`
 
 - 2026-12-15 — head (Claude desktop) — mô hình chiết áp WH148 trong tay mimic vẽ lại theo datasheet (thân Ø17 × 9,2, vấu r 7,8, ren M7 × 7, đai ốc lục giác 10, trục Ø6 khía 18T dài 20, rãnh xẻ 1 × 8, 3 chân bước 5 dài tới 16,5 từ tâm); hốc chiết áp Ø17,4, rãnh chân rộng 16,5. FULL ASSEMBLE chưa Save
 - 2026-12-15 — head (Claude desktop) — tay mimic v4: chặn cứng theo CAD tay lớn (tay lớn chạm J2 −128/+71, J3 ±110, J4 −29) → mimic dừng ở J2 −120/+68, J3 ±107, J4 −27; khoét 3 mm quanh chân chiết áp trên cả tầm quay; lỗ công tắc 19,3 × 13,3; rãnh dây J1 về hộp. FULL ASSEMBLE chưa Save
