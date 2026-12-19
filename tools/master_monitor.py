@@ -9,11 +9,14 @@ import argparse
 import collections
 import sys
 import time
+from pathlib import Path
 
 import serial
 from serial.tools import list_ports
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from armapp.master_filter import COUNTS_PER_DEG, MasterFilter  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QPushButton, QWidget,
                                QHBoxLayout, QVBoxLayout)
 
@@ -73,6 +76,8 @@ class Monitor(QWidget):
             self.log.write("t,j1,j2,j3,j4,j5,sw,vref\n")
         self.t0 = time.monotonic()
         self.hist = [collections.deque() for _ in range(7)]
+        self.filt = MasterFilter()
+        self.fhist = [collections.deque() for _ in range(5)]  # filtered, same 1 s window
         self.lo = [None] * 7
         self.hi = [None] * 7
         self.lines = collections.deque()
@@ -86,7 +91,7 @@ class Monitor(QWidget):
         mono.setPointSize(12)
         self.setStyleSheet("QWidget{background:#14171c;color:#e6e6e6} QPushButton{padding:6px 14px}")
         grid = QGridLayout()
-        for c, t in enumerate(["Khớp", "Số đo", "Điện áp", "Tầm (min…max đã thấy)", "Nhiễu 1 s", "Đã xoay"]):
+        for c, t in enumerate(["Khớp", "Số đo thô", "Điện áp", "Tầm (min…max đã thấy)", "Rung thô 1 s", "Đã xoay", "Góc sau lọc", "Rung sau lọc"]):
             lab = QLabel(t)
             lab.setStyleSheet("color:#8b949e")
             grid.addWidget(lab, 0, c)
@@ -94,13 +99,13 @@ class Monitor(QWidget):
         for i, n in enumerate(NAMES):
             name = QLabel(n)
             name.setFont(big)
-            val, volt, noise, span = (QLabel("–") for _ in range(4))
-            for lab in (val, volt, noise, span):
+            val, volt, noise, span, fang, fnoise = (QLabel("–") for _ in range(6))
+            for lab in (val, volt, noise, span, fang, fnoise):
                 lab.setFont(mono)
             bar = Bar()
-            for c, wdg in enumerate((name, val, volt, bar, noise, span)):
+            for c, wdg in enumerate((name, val, volt, bar, noise, span, fang, fnoise)):
                 grid.addWidget(wdg, i + 1, c)
-            self.rows.append((val, volt, bar, noise, span))
+            self.rows.append((val, volt, bar, noise, span, fang, fnoise))
 
         self.sw = QLabel("Công tắc: –")
         self.sw.setFont(big)
@@ -156,6 +161,9 @@ class Monitor(QWidget):
                 self.lines.append(now)
                 if self.log:
                     self.log.write(f"{now - self.t0:.3f}," + ",".join(map(str, vals)) + "\n")
+                for i, f in enumerate(self.filt.feed(vals[:5], now)):
+                    if f is not None:
+                        self.fhist[i].append((now, f))
                 for i, v in enumerate(vals):
                     if v < 0:
                         continue
@@ -164,7 +172,7 @@ class Monitor(QWidget):
                     self.hi[i] = v if self.hi[i] is None else max(self.hi[i], v)
         while self.lines and now - self.lines[0] > 1.0:
             self.lines.popleft()
-        for h in self.hist:
+        for h in self.hist + self.fhist:
             while h and now - h[0][0] > 1.0:
                 h.popleft()
         self.render(now)
@@ -177,7 +185,7 @@ class Monitor(QWidget):
         else:
             self.status.setText("● Mất tín hiệu" + (f": {self.err}" if self.err else " (board không gửi dòng A)"))
             self.status.setStyleSheet("color:#ff7b72")
-        for i, (val, volt, bar, noise, span) in enumerate(self.rows):
+        for i, (val, volt, bar, noise, span, fang, fnoise) in enumerate(self.rows):
             h = self.hist[i]
             if not h:
                 continue
@@ -186,7 +194,14 @@ class Monitor(QWidget):
             nz = max(vs) - min(vs)
             val.setText(f"{v:6d}")
             volt.setText(f"{v * VOLT:5.2f} V")
-            noise.setText(f"{nz:5d}")
+            noise.setText(f"{nz / COUNTS_PER_DEG:5.1f}°")
+            fh = self.fhist[i]
+            if fh:
+                fv = [x for _, x in fh]
+                fnz = (max(fv) - min(fv)) / COUNTS_PER_DEG
+                fang.setText(f"{fv[-1] / COUNTS_PER_DEG:6.1f}°")
+                fnoise.setText(f"{fnz:5.2f}°")
+                fnoise.setStyleSheet("color:#ff7b72" if fnz > 1.0 else "color:#3fb950")
             noise.setStyleSheet("color:#ff7b72" if nz > NOISY else "color:#3fb950")
             sp = self.hi[i] - self.lo[i]
             span.setText(f"~{sp / FULL * 300:4.0f}°")
