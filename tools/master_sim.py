@@ -19,7 +19,7 @@ import serial
 from serial.tools import list_ports
 from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QCheckBox, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout, QWidget)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -159,7 +159,7 @@ class Sim(QWidget):
         self.dial_b = Dial("Đế J1 (nhìn từ trên)")
         self.dial_5 = Dial("J5 xoay đầu hút")
         grid = QGridLayout()
-        heads = ["Khớp", "Chiết áp", "Đã xoay từ home", "Góc master", "Lệnh cho tay lớn", "Đảo"]
+        heads = ["Khớp", "Góc home", "Chiết áp", "Đã xoay từ home", "Góc master", "Lệnh cho tay lớn", "Đảo"]
         for c, t in enumerate(heads):
             lab = QLabel(t)
             lab.setStyleSheet("color:#8b949e")
@@ -167,20 +167,33 @@ class Sim(QWidget):
         mono = QFont("Consolas")
         mono.setPointSize(11)
         self.rows = []
+        self.home_spin = []
         for i, n in enumerate(JOINTS):
             labs = [QLabel(n)] + [QLabel("–") for _ in range(4)]
             for lab in labs[1:]:
                 lab.setFont(mono)
+            # Home angle of this joint (the master's start pose): typed in, matched to the real arm by eye
+            spin = QDoubleSpinBox()
+            spin.setRange(-180.0, 180.0)
+            spin.setDecimals(1)
+            spin.setSingleStep(1.0)
+            spin.setSuffix("°")
+            spin.setFocusPolicy(Qt.StrongFocus)  # no change by scrolling past it
+            spin.setValue(self.home_deg[i] if self.home_deg else 0.0)
+            spin.valueChanged.connect(lambda v, i=i: self.set_home_deg(i, v))
+            self.home_spin.append(spin)
             flip = QCheckBox()
             flip.setChecked(self.sign[i] < 0)
             flip.toggled.connect(lambda on, i=i: self.set_sign(i, on))
-            for c, wdg in enumerate(labs + [flip]):
+            for c, wdg in enumerate([labs[0], spin] + labs[1:] + [flip]):
                 grid.addWidget(wdg, i + 1, c)
             self.rows.append(labs)
         self.sw_l = QLabel("Công tắc: –")
         self.sw_l.setFont(big)
-        home = QPushButton("Đặt home = tư thế hiện tại")
+        home = QPushButton("Ghi chiết áp: tay master đang ở tư thế home")
         home.clicked.connect(self.set_home)
+        copy = QPushButton("Góc home = góc tay lớn hiện tại")
+        copy.clicked.connect(self.copy_big)
         ask = QPushButton("Đọc lại tay lớn (P)")
         ask.clicked.connect(lambda: self.ser.write(b"P\n"))
         self.home_l = QLabel()
@@ -200,6 +213,7 @@ class Sim(QWidget):
         right.addWidget(self.sw_l)
         right.addWidget(ask)
         right.addWidget(home)
+        right.addWidget(copy)
         right.addWidget(self.home_l)
         right.addStretch()
         lay = QHBoxLayout(self)
@@ -224,12 +238,28 @@ class Sim(QWidget):
         return [self.board["base"][0], *q, self.board["gripper"][0]]
 
     def set_home(self):
-        big = self.big_now()
-        if big is None or any(c is None for c in self.counts):
-            self.home_l.setText("Chưa đặt được: chưa có đủ số đo tay master hoặc góc tay lớn (bấm \"Đọc lại tay lớn\").")
+        """The master is in its home pose now: remember its pots. Home angles stay as typed."""
+        if any(c is None for c in self.counts):
+            self.home_l.setText("Chưa ghi được: chưa có số đo tay master.")
             return
         self.home_counts = [round(c, 1) for c in self.counts]
-        self.home_deg = [round(v, 2) for v in big]
+        if self.home_deg is None:
+            self.home_deg = [s.value() for s in self.home_spin]
+        self.save()
+        self.show_home()
+
+    def copy_big(self):
+        big = self.big_now()
+        if big is None:
+            self.home_l.setText("Chưa có góc tay lớn: bấm \"Đọc lại tay lớn\".")
+            return
+        for spin, v in zip(self.home_spin, big):
+            spin.setValue(round(v, 1))
+
+    def set_home_deg(self, i, v):
+        if self.home_deg is None:
+            self.home_deg = [s.value() for s in self.home_spin]
+        self.home_deg[i] = v
         self.save()
         self.show_home()
 
@@ -246,13 +276,15 @@ class Sim(QWidget):
 
     def show_home(self):
         if self.home_counts is None:
-            self.home_l.setText("Chưa có home. Đặt tay master ở tư thế bắt đầu (tay lớn cũng ở đúng tư thế đó), "
-                                "rồi bấm \"Đặt home = tư thế hiện tại\".")
+            self.home_l.setText("Chưa có home. Gõ góc home từng khớp (cột \"Góc home\"), đặt tay master đúng tư thế đó, "
+                                "rồi bấm \"Ghi chiết áp\".")
         else:
             d = self.home_deg
-            self.home_l.setText(f"Home đã lưu: chiết áp {self.home_counts}  ↔  tay lớn đế {d[0]:.1f}°, "
-                                f"vai/khuỷu/cổ tay (góc nghiêng) {d[1]:.1f}° / {d[2]:.1f}° / {d[3]:.1f}°, J5 servo {d[4]:.1f}°. "
-                                "Khớp nào vẽ quay ngược chiều tay thật: tích \"Đảo\".")
+            self.home_l.setText(f"Home: chiết áp {self.home_counts}  ↔  đế {d[0]:.1f}°, "
+                                f"vai/khuỷu/cổ tay (góc nghiêng, 0 = thẳng đứng, + = ngả ra trước) "
+                                f"{d[1]:.1f}° / {d[2]:.1f}° / {d[3]:.1f}°, J5 servo {d[4]:.1f}°. "
+                                "Hình xanh chưa giống tay thật lúc ở home: sửa cột \"Góc home\". "
+                                "Khớp nào quay ngược chiều tay thật: tích \"Đảo\".")
 
     # ---------- serial ----------
 
