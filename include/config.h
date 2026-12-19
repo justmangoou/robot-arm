@@ -65,8 +65,7 @@ constexpr ServoConfig kServoCfg[NUM_SERVOS] = {
   {"shoulder",    0,   45.6f,  180.0f,  500,  2500, 135.6f,  60.0f, 120.0f},  // S0, J2: 20 kg servo
   {"elbow",       1,    7.0f,  170.0f,  500,  2500,  87.5f,  80.0f, 160.0f},  // S1, J3: MG996R
   {"wrist",       3,    0.0f,   90.0f,  500,  2500,  45.5f,  90.0f, 150.0f},  // S2, J4: MG90S
-  {"gripper",    10,    0.0f,  180.0f,  500,  2500, 165.0f,  60.0f, 150.0f},  // S3, J5: MG90S 360
-  //  S3 is a 360 deg servo (section 3): only its name and pin are used.
+  {"gripper",    10,    0.0f,  180.0f,  500,  2400,  90.0f,  90.0f, 150.0f},  // S3, J5: MG90S 180
 };
 // clang-format on
 
@@ -75,18 +74,11 @@ constexpr ServoConfig kServoCfg[NUM_SERVOS] = {
 constexpr uint32_t kServoWakeGapMs = 700;
 
 // --------------------------------------------------------------------------------------------
-// 3. J5 GRIPPER ROTATION: 360 deg (continuous) MG90S
+// 3. J5 GRIPPER ROTATION: MG90S 180 deg, an ordinary servo (S3)
 // --------------------------------------------------------------------------------------------
-//  The pulse sets speed and direction, not an angle, so J5 never takes angle commands
-//  (S3, J, JS, H, REACH leave it alone). Only "R <speed %>" turns it (-100..100, 0 = stop).
-//  Stop = no pulses at all, so it stands still whatever its trim. It also stops by itself if
-//  no new R command comes for kSpinTimeoutMs (button released, cable pulled, app closed).
-//  The app's LB/RB speed is set in tools/armapp/main_window.py: PAD_SPIN and PAD_SLOW["j5"].
-constexpr int kSpinServo = 3;
-constexpr float kSpinStopUs = 1500.0f;  // pulse width where the servo stands still
-constexpr float kSpinSpanUs = 500.0f;   // pulse change at 100 % (1000..2000 us)
-constexpr uint32_t kSpinTimeoutMs = 400;
-
+//  Takes S3, J, JS, H, REACH, LIM 3, SETHOME 3 like the other joints. Fit the horn with the
+//  servo at 90 deg (S3 90) and the gripper in the middle of its turn. The settings saved by the
+//  old 360 deg servo (angle, limits, home) are cleared once, at the first start (servo_joints.cpp).
 // --------------------------------------------------------------------------------------------
 // 4. BASE MOTOR: NEMA17 + TMC2208
 // --------------------------------------------------------------------------------------------
@@ -113,3 +105,34 @@ constexpr float kBaseMaxDeg = 175.0f;
 //  tools/armapp/main_window.py): keep the two in step.
 constexpr float kCarryBaseSpeed = 0.5f;   // base: half speed
 constexpr float kCarryServoSpeed = 0.9f;  // shoulder, elbow, wrist: 10 % slower
+
+// --------------------------------------------------------------------------------------------
+// 6. MASTER ARM: 5 pots + suction switch, read by 2 x ADS1115 (docs/context/MACH_DIEN_NOI_CHAN.md)
+// --------------------------------------------------------------------------------------------
+//  The board only reads and reports raw counts ("MIMIC 1" -> "A j1 j2 j3 j4 j5 sw vref" every
+//  kMasterReportMs). The PC app turns them into joint angles, filters them and moves the arm.
+//  Each reading is split over several loop() passes, one I2C transaction at a time, so the
+//  base's STEP pulses never wait more than one short transaction.
+constexpr uint8_t MASTER_SDA_PIN = 6;
+constexpr uint8_t MASTER_SCL_PIN = 7;
+constexpr uint32_t kMasterI2cHz = 400000;
+constexpr uint16_t kMasterI2cTimeoutMs = 3;  // a stuck bus must not hold up the stepper
+constexpr uint32_t kMasterReportMs = 20;     // 50 lines per second
+constexpr uint32_t kMasterConvUs = 1500;     // one conversion at 860 SPS takes ~1.2 ms
+constexpr uint32_t kMasterErrorMs = 1000;    // "A ERR 0x.." at most this often per module
+
+struct MasterChannel {
+  uint8_t addr;     // ADS1115 I2C address: 0x48 = ADDR to GND, 0x49 = ADDR to 3V3
+  uint8_t channel;  // A0..A3
+};
+//  Order = the order of the numbers in the "A" line: J1 J2 J3 J4 J5, switch, 3V3 reference.
+constexpr MasterChannel kMasterChannels[] = {
+    {0x48, 3},  // J1 base pot
+    {0x48, 2},  // J2 shoulder pot
+    {0x48, 1},  // J3 elbow pot
+    {0x48, 0},  // J4 wrist pot
+    {0x49, 3},  // J5 gripper turn pot
+    {0x49, 2},  // suction switch: ~3.3 V = suck, ~0 V = release
+    {0x49, 1},  // 3V3 (optional, for drift correction; reads ~0 if not wired)
+};
+constexpr int kMasterNumChannels = sizeof(kMasterChannels) / sizeof(kMasterChannels[0]);

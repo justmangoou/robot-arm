@@ -30,6 +30,6 @@ Tay máy 5 trục: firmware ESP32-C3 (PlatformIO, `include/`, `src/`, `lib/arm-m
 - Commit message **không** có dòng `Co-Authored-By`.
 - Không commit `settings.json` trừ khi Vinh bảo (đó là hiệu chỉnh của tay máy thật).
 - Thông số tinh chỉnh ở `include/config.h` hoặc hằng số đầu `tools/armapp/main_window.py`. Hệ số "chậm khi hút" và giới hạn tốc độ servo có ở cả hai nơi: đổi thì đổi cả hai.
-- An toàn firmware: servo không có xung tới lệnh đầu tiên, đánh thức lần lượt; J5 là servo 360° chỉ nhận lệnh `R`; khi điều khiển bằng tay cầm, đầu hút luôn song song mặt đất.
+- An toàn firmware: servo không có xung tới lệnh đầu tiên, đánh thức lần lượt; J5 là servo 180° thường (S3), nhận lệnh góc như các khớp khác; khi điều khiển bằng tay cầm, đầu hút luôn song song mặt đất.
 - Đóng app trước khi nạp firmware (`pio run -t upload`). Nói rõ cái gì đã thử trên tay máy thật, cái gì chưa.
 - Windows: sửa file C++ bằng Edit hoặc script Python trong file riêng (heredoc Git Bash làm hỏng `\r\n` và chữ tiếng Việt).

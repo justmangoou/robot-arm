@@ -43,6 +43,7 @@ class AutoPick:
         self.path = []
         self.until = 0.0
         self.base_ready = 0.0
+        self.j5_ready = 0.0
         self.pos = None  # planned (x, z) of the tip
 
     # ---------- UI ----------
@@ -236,7 +237,7 @@ class AutoPick:
             kind = a[0]
             if kind in ("sleep", "waitbase"):
                 if self.until == 0.0:
-                    self.until = now + a[1] if kind == "sleep" else self.base_ready + 0.3
+                    self.until = now + a[1] if kind == "sleep" else max(self.base_ready, self.j5_ready) + 0.3
                 if now < self.until:
                     return
                 self.until = 0.0
@@ -248,7 +249,14 @@ class AutoPick:
             elif kind == "pump":
                 w.send("U1" if a[1] else "U0")
             elif kind == "j5":
-                pass  # J5 is now a 360 deg servo: it has no angle to go to
+                # turns while the arm travels; the wait before going down covers it too
+                from .main_window import CARRY_ARM, SERVO_LIMITS  # noqa: PLC0415
+                vmax, amax = SERVO_LIMITS["gripper"]
+                if w.carrying:
+                    vmax, amax = vmax * CARRY_ARM, amax * CARRY_ARM
+                d = abs(a[1] - w.angle_of("gripper"))
+                self.j5_ready = now + d / vmax + vmax / amax + 0.2
+                w.send(f"S3 {a[1]:.1f}")
             elif kind == "base":
                 d = abs(a[1] - w.angle_of("base"))
                 v = max(10.0, float(w.base_speed.value()))

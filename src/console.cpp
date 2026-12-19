@@ -14,6 +14,22 @@ static bool parseDeg(const char *text, float &deg) {
   return *end == '\0';
 }
 
+// Reads a joint number: a whole number ending at a space or at the end of the line. "1.5" is
+// rejected (sscanf "%d" would take the 1 and leave ".5" as the next number). p moves past it.
+static bool takeJoint(const char *&p, int &n) {
+  while (*p == ' ') {
+    p++;
+  }
+  char *end;
+  long v = strtol(p, &end, 10);
+  if (end == p || (*end != ' ' && *end != '\0') || v < 0 || v >= NUM_SERVOS) {
+    return false;
+  }
+  n = (int)v;
+  p = end;
+  return true;
+}
+
 // ---- Collecting a line ----
 
 void Console::update() {
@@ -84,6 +100,8 @@ bool Console::runWord(const char *word) {
     base_.setCarry(suction_.isOn());  // carrying: slower (config.h section 5)
     servos_.setCarry(suction_.isOn());
     Serial.printf("suction %s\r\n", suction_.isOn() ? "on" : "off");
+  } else if (is("MIMIC 1") || is("MIMIC 0")) {
+    master_.enable(is("MIMIC 1"));
   } else if (is("P")) {
     printStatus();
   } else if (is("Z")) {
@@ -107,12 +125,6 @@ bool Console::runWord(const char *word) {
 bool Console::runMove(const char *text) {
   float deg;
 
-  // R <pct>: turn J5 (360 deg servo), -100..100 % of full speed, 0 = stop
-  if (text[0] == 'R' && text[1] == ' ' && parseDeg(text + 2, deg)) {
-    servos_.spin(deg);
-    return true;
-  }
-
   // B <deg>
   if (text[0] == 'B' && parseDeg(text + 1, deg)) {
     base_.moveTo(deg);
@@ -127,13 +139,12 @@ bool Console::runMove(const char *text) {
   // DB <d>: all servos; DB <n> <d>: servo n only
   if (strncmp(text, "DB ", 3) == 0) {
     int n;
-    float d;
-    char extra;
-    if (sscanf(text + 3, "%d %f %c", &n, &d, &extra) == 2 && n >= 0 && n < NUM_SERVOS) {
-      servos_.setDeadband(n, d);
+    const char *p = text + 3;
+    if (takeJoint(p, n) && parseDeg(p, deg)) {  // "DB 1 0.5"
+      servos_.setDeadband(n, deg);
       return true;
     }
-    if (parseDeg(text + 3, deg)) {
+    if (parseDeg(text + 3, deg)) {  // "DB 1.5" (or "DB 2"): every servo
       servos_.setDeadband(-1, deg);
       return true;
     }
@@ -156,8 +167,8 @@ bool Console::runMove(const char *text) {
   // OFF <n>: servo n goes limp
   if (strncmp(text, "OFF ", 4) == 0) {
     int n;
-    char extra;
-    if (sscanf(text + 4, "%d %c", &n, &extra) != 1 || n < 0 || n >= NUM_SERVOS) {
+    const char *p = text + 4;
+    if (!takeJoint(p, n) || *p != '\0') {
       return false;
     }
     servos_.release(n);
@@ -168,8 +179,8 @@ bool Console::runMove(const char *text) {
   if (setHome || strncmp(text, "SETREACH ", 9) == 0) {
     int n;
     float d;
-    char extra;
-    if (sscanf(text + (setHome ? 8 : 9), "%d %f %c", &n, &d, &extra) != 2 || n < 0 || n >= NUM_SERVOS) {
+    const char *p = text + (setHome ? 8 : 9);
+    if (!takeJoint(p, n) || !parseDeg(p, d)) {
       return false;
     }
     servos_.setPoseJoint(setHome ? ServoJoints::kHome : ServoJoints::kReach, n, d);
@@ -181,7 +192,8 @@ bool Console::runMove(const char *text) {
     int n;
     float lo, hi;
     char extra;
-    if (sscanf(text + 4, "%d %f %f %c", &n, &lo, &hi, &extra) != 3) {
+    const char *p = text + 4;
+    if (!takeJoint(p, n) || sscanf(p, "%f %f %c", &lo, &hi, &extra) != 2) {
       return false;
     }
     if (!servos_.setLimits(n, lo, hi)) {
@@ -271,11 +283,12 @@ void Console::printHelp() const {
   Serial.print(
       "  J a b c d  servos S0..S3 together, * = leave alone\r\n"
       "  JS a b c d same, streamed (gamepad): no sync, no reply; a:v = speed v\r\n"
-      "  R <pct>    turn J5 (360 servo) -100..100 %, 0 = stop; repeat within 0.4 s\r\n"
       "  U1 / U0    suction on / off\r\n"
       "  H          home (arm straight up)\r\n"
       "  REACH      reach pose (stretched out flat)\r\n"
       "  X          stop\r\n"
+      "Master arm\r\n"
+      "  MIMIC 1/0  start / stop sending \"A j1 j2 j3 j4 j5 sw vref\" (raw ADC) every 20 ms\r\n"
       "Servo setup\r\n"
       "  SETHOME    servo positions now become home\r\n"
       "  SETREACH   servo positions now become the reach pose\r\n"

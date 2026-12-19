@@ -24,6 +24,14 @@ static const char *key(const char *prefix, int n) {
 void ServoJoints::setup() {
   // "servo2": angles saved under the old pin mapping belong to other joints, so start fresh.
   prefs_.begin("servo2", false);
+  // J5 was a 360 deg servo: its saved angle, limits and poses mean nothing for the 180 deg
+  // one fitted now. Forget them once, so it starts from the config.h row (home 90).
+  if (!prefs_.isKey("j5_180")) {
+    for (const char *k : {"s3", "lo3", "hi3", "h3", "r3", "db3"}) {
+      prefs_.remove(k);
+    }
+    prefs_.putBool("j5_180", true);
+  }
   // per joint now; the loaded shoulder and elbow start higher than the old single value
   float oldDb = prefs_.getFloat("db", 0.25f);
   for (int i = 0; i < NUM_SERVOS; i++) {
@@ -59,9 +67,6 @@ void ServoJoints::setup() {
 // ---- Commands ----
 
 void ServoJoints::aim(int n, float deg, float maxVel, float accel) {
-  if (n == kSpinServo) {
-    return;  // 360 deg servo: an angle would make it spin for ever
-  }
   const ServoConfig &cfg = kServoCfg[n];
   Joint &joint = joints_[n];
   joint.target = constrain(deg, minDeg_[n], maxDeg_[n]);
@@ -74,10 +79,6 @@ void ServoJoints::aim(int n, float deg, float maxVel, float accel) {
 }
 
 void ServoJoints::moveTo(int n, float deg) {
-  if (n == kSpinServo) {
-    Serial.printf("S%d is a 360 deg servo: use R <speed %%> to turn it\r\n", n);
-    return;
-  }
   const ServoConfig &cfg = kServoCfg[n];
   aim(n, deg, cfg.speed, cfg.accel);
   Serial.printf("%s (GPIO%d) -> %.1f%s\r\n", cfg.name, cfg.pin, joints_[n].target,
@@ -99,7 +100,7 @@ void ServoJoints::moveMany(const float deg[NUM_SERVOS], const bool has[NUM_SERVO
   int slowest = -1;
   float longest = 0;
   for (int i = 0; i < NUM_SERVOS; i++) {
-    if (!has[i] || i == kSpinServo) {
+    if (!has[i]) {
       continue;
     }
     const ServoConfig &cfg = kServoCfg[i];
@@ -133,7 +134,7 @@ void ServoJoints::moveMany(const float deg[NUM_SERVOS], const bool has[NUM_SERVO
 void ServoJoints::streamTo(const float deg[NUM_SERVOS], const bool has[NUM_SERVOS],
                            const float vel[NUM_SERVOS]) {
   for (int i = 0; i < NUM_SERVOS; i++) {
-    if (!has[i] || i == kSpinServo) {
+    if (!has[i]) {
       continue;
     }
     Joint &joint = joints_[i];
@@ -212,7 +213,6 @@ void ServoJoints::printLimits(int n) const {
 }
 
 void ServoJoints::stop() {
-  spin(0);
   for (int i = 0; i < NUM_SERVOS; i++) {
     Joint &joint = joints_[i];
     joint.waiting = false;
@@ -228,9 +228,6 @@ void ServoJoints::stop() {
 }
 
 void ServoJoints::release(int n) {
-  if (n < 0 || n == kSpinServo) {
-    spin(0);
-  }
   for (int i = 0; i < NUM_SERVOS; i++) {
     if (n >= 0 && i != n) {
       continue;
@@ -267,9 +264,6 @@ void ServoJoints::update() {
   }
   lastUpdateMs_ = now;
 
-  if (spinPct_ != 0 && now - spinMs_ > kSpinTimeoutMs) {
-    spin(0);  // the app went quiet (button released, cable pulled): never spin on alone
-  }
   wakeNext(now);
   for (int i = 0; i < NUM_SERVOS; i++) {
     ramp(i);
@@ -336,8 +330,12 @@ void ServoJoints::ramp(int n) {
     joint.vel += constrain(wanted - joint.vel, -dvMax, dvMax);
     float next = joint.angle + joint.vel * dt;
     if (ff == 0 && ((d > 0 && next > joint.target) || (d < 0 && next < joint.target))) {
-      next = joint.target;  // stopping: never pass the last target
+      // Stopping: never pass the last target. Land on it and save here: the next ramp() call
+      // returns early (angle == target, vel == 0), so the check above would never run.
       joint.vel = 0;
+      write(n, constrain(joint.target, minDeg_[n], maxDeg_[n]));
+      arrived(n);
+      return;
     }
     // Lead grows smoothly with the speed (full from kLeadFullVel): a joint whose speed passes
     // through zero (one joint turning round mid-line) no longer flips its pulse by 2 x deadband.
@@ -374,25 +372,6 @@ void ServoJoints::setCarry(bool on) {
     joint.maxVel = fminf(joint.maxVel, kServoCfg[i].speed * speedScale_);
     joint.accel = fminf(joint.accel, kServoCfg[i].accel * speedScale_);
   }
-}
-
-void ServoJoints::spin(float pct) {
-  pct = constrain(pct, -100.0f, 100.0f);
-  spinMs_ = millis();
-  if (fabsf(pct) < 0.5f) {
-    pct = 0;
-  }
-  if (pct == spinPct_) {
-    return;
-  }
-  spinPct_ = pct;
-  const ServoConfig &cfg = kServoCfg[kSpinServo];
-  if (pct == 0) {
-    ledcWrite(cfg.pin, 0);  // no pulses: a continuous servo stops dead, whatever its trim
-    return;
-  }
-  float us = kSpinStopUs + pct / 100.0f * kSpinSpanUs;
-  ledcWrite(cfg.pin, armmath::pulseToDuty(us, kPwmHz, kPwmBits));
 }
 
 // ---- Hardware ----

@@ -2,13 +2,14 @@
 #pragma once
 #include <Arduino.h>
 #include "base_axis.h"
+#include "master_pots.h"
 #include "servo_joints.h"
 #include "suction.h"
 
 class Console {
  public:
-  Console(BaseAxis &base, ServoJoints &servos, Suction &suction)
-      : base_(base), servos_(servos), suction_(suction) {}
+  Console(BaseAxis &base, ServoJoints &servos, Suction &suction, MasterPots &master)
+      : base_(base), servos_(servos), suction_(suction), master_(master) {}
 
   void update();  // call every loop
 
@@ -23,6 +24,7 @@ class Console {
   BaseAxis &base_;
   ServoJoints &servos_;
   Suction &suction_;
+  MasterPots &master_;
 
   char line_[96] = {};  // room for "JS a:v b:v c:v d:v" with speeds
   size_t length_ = 0;

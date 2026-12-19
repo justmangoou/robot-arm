@@ -27,9 +27,6 @@ class ServoJoints {
   // against a stop it was driven into. The next command wakes it again from its last angle.
   void release(int n);
   void printStatus() const;
-  // J5 (360 deg servo): turn at pct % of full speed, sign = direction; 0 = stop (no pulses).
-  // Must be repeated within kSpinTimeoutMs or it stops by itself.
-  void spin(float pct);
   // Suction on: top speed and acceleration x kCarryServoSpeed (also for moves already running).
   void setCarry(bool on);
 
@@ -92,6 +89,4 @@ class ServoJoints {
   uint32_t lastWakeMs_ = 0;
   bool anyWoken_ = false;
   float speedScale_ = 1.0f;  // kCarryServoSpeed while carrying
-  float spinPct_ = 0;       // J5 speed now, %
-  uint32_t spinMs_ = 0;     // when the last R command came in
 };

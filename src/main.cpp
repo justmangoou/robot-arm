@@ -1,14 +1,16 @@
-// Robot arm firmware: closed-loop stepper base, four servo joints, suction gripper.
+// Robot arm firmware: open-loop stepper base, four servo joints, suction gripper, master arm reader.
 #include <Arduino.h>
 #include "base_axis.h"
 #include "console.h"
+#include "master_pots.h"
 #include "servo_joints.h"
 #include "suction.h"
 
 static BaseAxis base;
 static ServoJoints servos;
 static Suction suction;
-static Console console(base, servos, suction);
+static MasterPots master;
+static Console console(base, servos, suction, master);
 
 void setup() {
   suction.setup();  // first, so the pump stays off
@@ -19,6 +21,7 @@ void setup() {
 
   servos.setup();
   base.setup();
+  master.setup();
 
   Serial.print("Robot arm ready. Type ? for commands.\r\n");
 }
@@ -27,4 +30,5 @@ void loop() {
   console.update();
   base.update();
   servos.update();
+  master.update();
 }

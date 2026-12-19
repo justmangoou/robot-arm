@@ -24,7 +24,6 @@ from .link import Link
 from .views import SideView, TopView
 
 SEND_INTERVAL = 0.080   # s: while dragging, at most one command this often
-PAD_SPIN = 15.0         # % of full speed for J5 (360 deg servo) on LB/RB; LT held: PAD_SLOW["j5"]
 # Carrying (suction on): share of the normal speed. Same as kCarryBaseSpeed / kCarryServoSpeed
 # in include/config.h, which the board applies to its own moves.
 CARRY_BASE = 0.5   # base: half speed
@@ -51,7 +50,7 @@ PAD_LIFT_UP, PAD_LIFT_DOWN = 30.0, 20.0  # mm/s: Y held goes up, X held comes do
 PAD_LIFT_IN, PAD_LIFT_OUT = 0.15, 0.06    # s: Y/X speed eases in and out through two such stages (S-curve)
 # LT held: fixed slow speeds (tip mm/s, base/J5/tool deg/s, Y/X mm/s)
 PAD_WRIST_SPEED = 60.0  # deg/s: RT wrist mode, left stick left/right
-PAD_SLOW = {"wrist": 10.0, "tip": 15.0, "base": 8.0, "j5": 7.0, "phi": 10.0, "lift_up": 10.0, "lift_down": 8.0}
+PAD_SLOW = {"wrist": 10.0, "tip": 15.0, "base": 8.0, "j5": 10.0, "phi": 10.0, "lift_up": 10.0, "lift_down": 8.0}
 PAD_HOP_SPEED = 80.0      # mm/s: the slow-mode in/out lift (hop_mm) is done this fast
 DROP_MARGIN = 0.4         # RT drop: share of each servo's top speed/acceleration it may use
 DROP_WRIST_LAG = 0        # RT drop: the wrist follows this many 20 ms ticks behind shoulder/elbow
@@ -63,7 +62,7 @@ PAD_TRIM_SPEED = 2.0    # deg/s: D-pad up/down held turns the tool to calibrate 
 PAD_TRIM_TAP = 0.1      # deg: one tap of D-pad up/down
 PAD_TRIM_REPEAT = 0.3   # s: held this long, the tool keeps turning at PAD_TRIM_SPEED
 # The board's servo limits (include/config.h, kServoCfg): max speed deg/s, acceleration deg/s^2
-SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0)}  # = config.h
+SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0), "gripper": (90.0, 150.0)}  # = config.h
 SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leaving room to correct
 
 RE = {
@@ -766,7 +765,7 @@ class MainWindow(QMainWindow):
             ("Cần trái ↔ / ↕", "đầu hút ra–vào / lên–xuống"),
             ("Cần phải ↔", "xoay đế J1"),
             ("RT (bấm)", "hạ xuống 18 mm thật nhanh (đầu hút vẫn song song)"),
-            ("LB / RB", "giữ: xoay J5 (servo 360°) trái / phải · thả: dừng"),
+            ("LB / RB", "giữ: xoay J5 trái / phải · thả: dừng"),
             ("LT (giữ)", "chế độ chậm: mọi phần đi ở tốc độ chậm cố định để chỉnh tinh"),
             ("A / B", "hút / nhả"),
             ("Y (giữ)", "đi thẳng lên (đầu hút song song), thả là dừng"),
@@ -943,7 +942,7 @@ class MainWindow(QMainWindow):
                 w = box.takeAt(0).widget()
                 if w:
                     w.deleteLater()
-        servos = sorted((j for j in self.joints.values() if j.key != "B" and j.name != "gripper"), key=lambda j: j.key)
+        servos = sorted((j for j in self.joints.values() if j.key != "B"), key=lambda j: j.key)
         if "base" in self.joints:
             j = self.joints["base"]
             j.row = JointRow(self, j)
@@ -959,44 +958,14 @@ class MainWindow(QMainWindow):
             j.row = JointRow(self, j)
             j.row.enable(self.connected)
             self.slider_box.addWidget(j.row)
-        if servos:
-            self.slider_box.addWidget(self._j5_row())
         self.draw()
-
-    def _j5_row(self):
-        """J5 gripper turn: a 360 deg servo, so no angle: hold a button to turn, release to stop."""
-        left, right = self._np(button("◀ Xoay trái")), self._np(button("Xoay phải ▶"))
-        stop = self._np(button("Dừng", "danger"))
-        self.j5_speed = self._dspin(PAD_SPIN, 1, 100, 1, " %")
-        for b, sign in ((left, -1), (right, 1)):
-            b.setEnabled(self.connected)
-            b.pressed.connect(lambda sg=sign: self._j5_hold(sg))
-            b.released.connect(self._j5_release)
-        stop.clicked.connect(self._j5_release)
-        return hrow(label("J5 gripper (360°)"), left, right, stop, label("Tốc độ"), self.j5_speed)
-
-    def _j5_hold(self, sign):
-        self._j5_btn = sign
-        if getattr(self, "_j5_timer", None) is None:
-            self._j5_timer = QTimer(self, interval=150, timeout=self._j5_tick)
-        self._j5_tick()
-        self._j5_timer.start()
-
-    def _j5_tick(self):
-        pct = self._j5_btn * self.j5_speed.value() * self.cal.sign("gripper")
-        self.send(f"R {pct:g}")
-
-    def _j5_release(self):
-        if getattr(self, "_j5_timer", None) is not None:
-            self._j5_timer.stop()
-        self.send("R 0")
 
     def render_limits(self):
         while self.lim_rows.count():
             w = self.lim_rows.takeAt(0).widget()
             if w:
                 w.deleteLater()
-        for j in sorted((j for j in self.joints.values() if j.key != "B" and j.name != "gripper"), key=lambda j: j.key):
+        for j in sorted((j for j in self.joints.values() if j.key != "B"), key=lambda j: j.key):
             lo, hi = QLineEdit(f"{j.lo:g}"), QLineEdit(f"{j.hi:g}")
             for w in (lo, hi):
                 w.setFixedWidth(64)
@@ -1185,7 +1154,7 @@ class MainWindow(QMainWindow):
         self.side.update()
         self.reach_l.setText(f"{pts[3][0]:.0f}")
         self.height_l.setText(f"{pts[3][1]:.0f}")
-        self.j5_l.setText("360°")
+        self.j5_l.setText(f"{self.angle_of('gripper'):.0f}°" if "gripper" in self.joints else "–")
         self.trim_wrist.setText(f"{self.angle_of('wrist'):.1f}°" if "wrist" in self.joints else "–")
         self.swap_val.setText(self.trim_wrist.text())
         w = self.joints.get("wrist")
@@ -1934,7 +1903,9 @@ class MainWindow(QMainWindow):
                 j.dragging = False
             self.pad_wservo = None
         if self.pad_j5 is not None:
-            self.send("R 0")
+            j = self.joints.get("gripper")
+            if j:
+                j.dragging = False
             self.pad_j5 = None
         if self.pad_base is not None:
             j = self.joints.get("base")
@@ -1957,12 +1928,12 @@ class MainWindow(QMainWindow):
             set_obj(self.pad_state_l, "good" if st.connected else "note")
             self.pad_label.setText("Tay cầm: đã kết nối" if st.connected else "Tay cầm: chưa thấy")
             set_obj(self.pad_label, "statusOn" if st.connected else "status")
-            if was and not st.connected and (self.pad_arm or self.pad_base or self.pad_j5):
+            if was and not st.connected and (self.pad_arm or self.pad_base or self.pad_j5 is not None):
                 self._pad_finish(send_final=False)
                 self.send("X")  # pad lost mid-move: stop where we are
                 self.ik("Mất tay cầm: đã dừng tay máy", True)
         if not st.connected or not self.pad_on.isChecked() or not self.connected:
-            if self.pad_arm or self.pad_base or self.pad_j5:
+            if self.pad_arm or self.pad_base or self.pad_j5 is not None:
                 self._pad_finish()
             return
 
@@ -2007,7 +1978,7 @@ class MainWindow(QMainWindow):
             "x": gp.expo(st.lx, PAD_EXPO) * tip,
             "z": gp.expo(st.ly, PAD_EXPO) * tip,
             "b": gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
-            "j5": (("rb" in st.held) - ("lb" in st.held)) * (PAD_SLOW["j5"] if slow else PAD_SPIN),
+            "j5": (("rb" in st.held) - ("lb" in st.held)) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
             # free mode: right stick up turns the tool towards forward (smaller direction angle)
             "phi": -gp.expo(st.ry) * (PAD_SLOW["phi"] if slow else PAD_TOOL_SPEED) if self.pad_free else 0.0,
         }
@@ -2071,7 +2042,7 @@ class MainWindow(QMainWindow):
             v["b"] = 0.0  # base: brake at once on release (BX); its own deceleration is the ease-out
         self._pad_arm_step(v["x"], v["z"], dt, busy, v["phi"])
         self._pad_base_step(v["b"] * self.cal.sign("base"), dt)
-        self._pad_j5_step(v["j5"], dt, busy)
+        self._pad_j5_step(v["j5"] * self.cal.sign("gripper"), dt, busy)
         self._pad_wrist_step(-v["w"] * self.cal.sign("wrist"), dt, busy)
 
     def _pad_wrist_step(self, v, dt, busy):
@@ -2379,25 +2350,38 @@ class MainWindow(QMainWindow):
             self.flush(j)
 
     def _pad_j5_step(self, v, dt, busy):
-        """J5 is a 360 deg servo: LB/RB held turns it (R <speed %>), released stops it.
-        The board stops it by itself if no R comes for 0.4 s, so the command is repeated."""
-        if v == 0 or busy:
-            if self.pad_j5 is not None:
-                self.send("R 0")
+        """LB/RB held: J5 turns at v deg/s (servo degrees), streamed like the wrist in RT mode.
+        Released: it stops where it is. Own send timer, so it also moves while the arm streams."""
+        j = self.joints.get("gripper")
+        if j is None or v == 0 or busy:
+            if self.pad_j5 is not None and j is not None:
+                j.dragging = False
+                self.send(f"JS * * * {self.pad_j5:.2f}:0")  # stop right there
                 self.pad_j5 = None
             return
-        pct = round(max(-100.0, min(100.0, v)))
+        if self.pad_j5 is None:
+            self.pad_j5 = self.angle_of("gripper")
+            self.pad_j5_sent = 0.0
+        nxt = j.clamp(self.pad_j5 + v * dt)
+        if nxt == self.pad_j5:  # at a limit
+            return
+        self.pad_j5 = nxt
+        j.dragging = True
+        d = round(nxt, 2)
+        self.show_preview(j, d)
         now = time.monotonic()
-        if self.pad_j5 is None or pct != self.pad_j5[0] or now - self.pad_j5[1] >= 0.15:
-            self.send(f"R {pct}")
-            self.pad_j5 = (pct, now)
+        if now - self.pad_j5_sent >= PAD_SEND:
+            at_end = nxt in (j.lo, j.hi)
+            self.send(f"JS * * * {d:.2f}:{0 if at_end else v:.1f}")
+            j.deg = d
+            self.pad_j5_sent = now
 
     # ---------- shutdown ----------
 
     def closeEvent(self, e):
         cfg.save(self.s)
         if self.link is not None:
-            if self.pad_arm or self.pad_base or self.pad_j5:
+            if self.pad_arm or self.pad_base or self.pad_j5 is not None:
                 self.send("X")
             self.link.close()
         super().closeEvent(e)
@@ -2431,8 +2415,9 @@ def demo(win: MainWindow):
     win.set_connected("COM4")
     for ln in ["B <deg>    base -175 to 175", "  S0 <deg>   shoulder 45.6 to 180.0",
                "  S1 <deg>   elbow 7.0 to 170.0", "  S2 <deg>   wrist 0.0 to 90.0",
+               "  S3 <deg>   gripper 0.0 to 180.0",
                "base      20.0 (open loop)",
                "S0 shoulder 100.0  (GPIO0, 45.6 to 180.0)", "S1 elbow    130.0  (GPIO1, 7.0 to 170.0)",
-               "S2 wrist    30.0  (GPIO3, 0.0 to 90.0)",
+               "S2 wrist    30.0  (GPIO3, 0.0 to 90.0)", "S3 gripper  90.0  (GPIO10, 0.0 to 180.0)",
                "suction   off", "base speed 60 deg/s", "base scale 1.000 (22.22 steps/deg)"]:
         win.on_line(ln)

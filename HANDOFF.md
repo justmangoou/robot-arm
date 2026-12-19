@@ -51,13 +51,13 @@
 | J2 vai (S0) | servo 20 kg | 0 |
 | J3 khuỷu (S1) | MG996R | 1 |
 | J4 cổ tay (S2) | MG90S (đã thay con mới vì con cũ cháy) | 3 |
-| J5 xoay đầu hút (S3) | **MG90S 360° (quay liên tục)** — sẽ thay MG90S 180° (đã mua, việc 4) | 10 |
+| J5 xoay đầu hút (S3) | **MG90S 180°** (đã thay 16/12, servo thường) | 10 |
 | Bơm + van 3/2 | một module HW-517 | 5 |
 | Tay master (19/12: đã nối) | 2 × ADS1115 (0x48, 0x49) trên mạch 2 | SDA 6, SCL 7 |
 
 - Board: ESP32-C3 SuperMini, serial qua USB CDC 115200.
 - Nguồn: 12 V cho TMC2208; buck XL4016 5,5 V cho servo, bơm, van.
-- GPIO6/7 (trước là AS5600) giờ là I2C của tay master.
+- GPIO6/7: I2C của tay master (2 × ADS1115, 0x48 và 0x49).
 - Hình học (mm): H 103, L1 115, L2 120, **L4 114,5** (từ trục cổ tay đến mặt núm hút; đầu hút được làm dài thêm 11 mm). `TOOL_OFFSET` 90°.
 
 ## 3. Cấu trúc code
@@ -66,15 +66,17 @@
 
 | File | Việc |
 |---|---|
-| `include/config.h` | **Mọi thông số cần chỉnh**, chia 5 mục: chân, bảng servo, J5 360°, motor đế, chậm khi đang hút. Đầu file có bảng những gì đổi được bằng lệnh console mà không cần nạp lại. |
-| `servo_joints.*` | Ramp hình thang, stream `JS` có feed-forward và bù vùng chết (DB), wake từng servo cách nhau 700 ms, lưu flash khi đứng yên 1 s, limits `LIM`, pose `SETHOME`/`SETREACH`, `OFF [n]`, J5 `spin()`, `setCarry()` |
+| `include/config.h` | **Mọi thông số cần chỉnh**, chia 6 mục: chân, bảng servo, J5, motor đế, chậm khi đang hút, tay master. Đầu file có bảng những gì đổi được bằng lệnh console mà không cần nạp lại. |
+| `servo_joints.*` | Ramp hình thang, stream `JS` có feed-forward và bù vùng chết (DB), wake từng servo cách nhau 700 ms, lưu flash khi đứng yên 1 s, limits `LIM`, pose `SETHOME`/`SETREACH`, `OFF [n]`, `setCarry()` |
 | `base_axis.*` | AccelStepper open loop; lưu góc đế vào flash sau khi đứng yên 1 s (khởi động lại vẫn nhớ); `Z`, `BSPEED`, `BSCALE`, `BFIX`; `setCarry()` |
 | `console.*` | Lệnh serial |
 | `suction.*` | Bơm/van |
+| `master_pots.*` | Tay master: đọc 2 × ADS1115 không chặn (mỗi vòng `loop()` tối đa 1 giao dịch I2C), `MIMIC 1` → dòng `A ...` mỗi 20 ms |
 
 **Lệnh serial chính:**
-- Chuyển động: `B <deg>` · `S0..S2 <deg>` · `J a b c` (đồng bộ) · `JS a:v b:v c:v` (stream từ tay cầm, `v` = tốc độ deg/s)
-- J5: `R <pct>` quay -100..100 %, `0` = dừng; tự dừng nếu 0,4 s không có `R` mới
+- Chuyển động: `B <deg>` · `S0..S3 <deg>` · `J a b c` (đồng bộ) · `JS a:v b:v c:v` (stream từ tay cầm, `v` = tốc độ deg/s)
+- J5: `S3 <deg>` như các servo khác (cũng có trong `J`, `JS`, `H`, `REACH`)
+- Tay master: `MIMIC 1` / `MIMIC 0` → `A j1 j2 j3 j4 j5 sw vref` (số ADC thô, -1 = kênh lỗi), `A ERR 0x48`/`0x49` tối đa 1 lần/giây
 - Bơm: `U1` / `U0`
 - Pose: `H` · `REACH`
 - Dừng: `X` · `OFF [n]`
@@ -86,7 +88,6 @@
 - Servo không nhận xung cho tới lệnh đầu tiên.
 - Xung đầu tiên là góc đã lưu.
 - Các servo được đánh thức lần lượt, mỗi lần một con.
-- J5 không bao giờ nhận lệnh góc (S3, J, JS, H, REACH đều bỏ qua J5).
 
 ### App PC (Python 3.12 + PySide6) — `tools/`
 
@@ -112,7 +113,7 @@
 | Cần trái | Ra/vào, lên/xuống; đầu hút luôn song song mặt đất |
 | Cần phải ↔ | Xoay đế |
 | RT | Hạ 18 mm thật nhanh, vẫn song song |
-| LB / RB | Giữ để xoay J5, thả là dừng |
+| LB / RB | Giữ để xoay J5 (60 °/s, `pad.j5_speed`; giữ LT: 10 °/s), thả là dừng |
 | LT (giữ) | Chế độ chậm; ra/vào sẽ tự nhấc `hop_mm` |
 | A / B | Hút / nhả |
 | Y / X (giữ) | Đi thẳng lên / xuống, mượt |
@@ -159,10 +160,17 @@
    - Hàng nút J5 trong app; J5 bị ẩn khỏi slider và limits.
    - Firmware cổ tay: speed 120 → 90, accel 300 → 150.
    - Platform đổi sang pioarduino.
-10. **Sau khi chốt quyết định (mục 0):**
+10. **Sau khi chốt quyết định (mục 0, 14/12):**
    - App `SERVO_LIMITS["wrist"]` 120/300 → 90/150, khớp `config.h`.
    - Xóa `tools/arm_control.html`, `tools/arm_bridge.py`, task VS Code "Arm control", các comment nhắc tới chúng.
    - Thêm `HANDOFF.md` và `CLAUDE.md` (quy trình head ↔ coder).
+11. **16/12, coder: việc 3, 2, 4** (một commit):
+   - B1: dừng từ stream `JS` giờ lưu góc (`arrived()` ở nhánh kẹp về đích).
+   - B2: hàm `takeJoint()` chỉ nhận số khớp nguyên; dùng cho `DB`, `OFF`, `SETHOME`, `SETREACH`, `LIM`.
+   - Firmware tay master `master_pots.*` + lệnh `MIMIC` (tự ghi thanh ghi ADS1115, không thêm thư viện; Wire timeout 3 ms).
+   - J5 → MG90S 180°: bỏ `R`/`spin`/`kSpin*`; hàng `gripper` 0–180°, 500/2400 µs, home 90, 90 °/s, 150 °/s². Lần khởi động đầu firmware xóa 1 lần góc/giới hạn/pose S3 cũ trong flash (cờ `j5_180`).
+   - App: J5 có lại thanh trượt + ô giới hạn; LB/RB stream `JS * * * góc:tốc độ`; `autopick` gửi `S3 <góc đã dạy>` lúc đi và chờ J5 xong trước khi hạ; `SERVO_LIMITS["gripper"]`; `demo()` có S3.
+   - Môi trường build: platform pioarduino cần `git` trong PATH (PowerShell: thêm `C:\Program Files\Git\cmd`). **Không build trong Git Bash** (bộ cài pioarduino báo MSys không hỗ trợ và làm hỏng penv; đã sửa bằng `pip install` lại các gói).
 
 ## 5. Việc còn mở và rủi ro
 
@@ -202,9 +210,9 @@ python tools/arm_app.py           # app
 | # | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 1 | Xoay đế đúng 1/5 vòng (72°) | **tạm hoãn**, Vinh chưa quyết | Toán đã đúng: 1600 bước; `B 72` dùng được ngay |
-| 2 | Firmware đọc tay master (ADS1115 → dòng `A`) | **sẵn sàng cho coder** | Chi tiết bên dưới. Làm TRƯỚC: thử được với ADS1115 + 1 chiết áp trên breadboard, chưa cần tay master |
-| 3 | Sửa 2 lỗi review 14/12 (B1, B2) | **sẵn sàng cho coder** (Vinh duyệt 14/12) | Chi tiết bên dưới. Nhỏ, làm đầu tiên hoặc gộp với việc 2 (commit riêng) |
-| 4 | J5 đổi sang servo 180° (firmware + app) | **sẵn sàng cho coder**; nạp thử khi Vinh đã thay servo | Chi tiết bên dưới |
+| 2 | Firmware đọc tay master (ADS1115 → dòng `A`) | **code xong 16/12, chưa thử phần cứng** | Chi tiết bên dưới. Làm TRƯỚC: thử được với ADS1115 + 1 chiết áp trên breadboard, chưa cần tay master |
+| 3 | Sửa 2 lỗi review 14/12 (B1, B2) | **code xong 16/12, chưa thử trên tay thật** | Chi tiết bên dưới. Nhỏ, làm đầu tiên hoặc gộp với việc 2 (commit riêng) |
+| 4 | J5 đổi sang servo 180° (firmware + app) | **code xong 16/12** (Vinh đã thay servo); chưa nạp/thử trên tay thật | Chi tiết bên dưới |
 | 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
 | 6 | **Thử I2C tay master chỉ với USB, trước khi cắm 12 V** | **LÀM ĐẦU TIÊN** (19/12) | Gộp với việc 2: lệnh `I2C` + `MIMIC`. Chi tiết bên dưới |
 
@@ -336,7 +344,7 @@ Thứ tự (cập nhật 19/12, tay master đã nối xong): **6 + 2 → 3 → 4
 
 - 2026-12-19 — head (Claude desktop) — Vinh báo tay master đã in, lắp, nối xong (cả công tắc, header, mạch 2). Ghi việc 6 (thử I2C chỉ USB trước 12 V, lệnh `I2C`), đổi thứ tự 6 + 2 → 3 → 4 → 5. ESP32 không cắm ở máy head nên chưa thử được gì trên phần cứng
 - 2026-12-17 — head (Claude desktop) — tay master bản in: chiết áp trục 15 mm (đai ốc + đệm 3 mm, hốc Ø15), hốc viên thuốc, vấu 9 giờ, lỗ trục Ø6,05 + gân 0,8 (chọn qua mẫu thử), header 1×8 ở vách bên hộp. STL ở `D:\Robot arm\in master\`
-
+- 2026-12-16 — coder — việc 3 (B1, B2), việc 2 (firmware `MIMIC`), việc 4 (J5 180° firmware + app); app chạy thử offscreen: LB/RB ra `JS * * * …` đúng. Chưa nạp board
 - 2026-12-15 — head (Claude desktop) — mô hình chiết áp WH148 trong tay mimic vẽ lại theo datasheet (thân Ø17 × 9,2, vấu r 7,8, ren M7 × 7, đai ốc lục giác 10, trục Ø6 khía 18T dài 20, rãnh xẻ 1 × 8, 3 chân bước 5 dài tới 16,5 từ tâm); hốc chiết áp Ø17,4, rãnh chân rộng 16,5. FULL ASSEMBLE chưa Save
 - 2026-12-15 — head (Claude desktop) — tay mimic v4: chặn cứng theo CAD tay lớn (tay lớn chạm J2 −128/+71, J3 ±110, J4 −29) → mimic dừng ở J2 −120/+68, J3 ±107, J4 −27; khoét 3 mm quanh chân chiết áp trên cả tầm quay; lỗ công tắc 19,3 × 13,3; rãnh dây J1 về hộp. FULL ASSEMBLE chưa Save
 - 2026-12-14 — head (Claude desktop) — tay mimic v4: đế tròn Ø90 + hộp công tắc/giắc 8P, bỏ pulley và chân sao, khâu đặc, tay cầm trụ Ø18 × 30; J5 lệch +11 mm theo Z để cổ tay không chạm khâu 2; chốt chặn J4 ở −55°. Không va chạm, lắp/tháo được cả 5 khớp. FULL ASSEMBLE chưa Save
