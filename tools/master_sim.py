@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_filter import COUNTS_PER_DEG, MasterFilter  # noqa: E402
+from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map  # noqa: E402
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
 M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
@@ -150,6 +150,7 @@ class Sim(QWidget):
         self.home_counts = m.get("home_counts")
         self.home_deg = m.get("home_deg")      # [base deg, a1, a2, a3 tilts, J5 servo deg]
         self.sign = m.get("sign") or [1, 1, 1, 1, 1]
+        self.cmap = channel_map(self.s)  # which ADS input is which joint (tools/master_pins.py)
 
         big = QFont()
         big.setPointSize(12)
@@ -308,6 +309,7 @@ class Sim(QWidget):
                     continue
                 if len(vals) < 7:
                     continue
+                vals = apply_map(vals, self.cmap)
                 self.last_ok = now
                 self.counts = self.filt.feed(vals[:5], now)
                 self.sw = vals[5]

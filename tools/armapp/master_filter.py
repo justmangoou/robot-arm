@@ -67,3 +67,26 @@ class MasterFilter:
 
     def feed(self, counts, t):
         return [f.feed(c, t) for f, c in zip(self.ch, counts)]
+
+
+# ---------- which ADS input is which joint ----------
+# The firmware sends the 7 inputs of the two ADS1115 in this fixed order (include/config.h,
+# kMasterChannels). If the master's wires are plugged into other inputs, settings.json
+# "master"."channel_map" says which input feeds each role (found by tools/master_pins.py), so
+# nothing has to be re-flashed.
+ADS_INPUTS = ["0x48 A3", "0x48 A2", "0x48 A1", "0x48 A0", "0x49 A3", "0x49 A2", "0x49 A1"]
+ROLES = ["J1", "J2", "J3", "J4", "J5", "công tắc", "vref"]
+DEFAULT_MAP = list(range(7))
+
+
+def channel_map(settings: dict) -> list[int]:
+    """The saved map, or the default one if it is missing or broken."""
+    m = (settings.get("master") or {}).get("channel_map")
+    if isinstance(m, list) and sorted(m) == DEFAULT_MAP:
+        return [int(i) for i in m]
+    return list(DEFAULT_MAP)
+
+
+def apply_map(vals: list[int], cmap: list[int]) -> list[int]:
+    """Raw "A" line values (firmware order) -> values in role order J1..J5, switch, vref."""
+    return [vals[i] for i in cmap]

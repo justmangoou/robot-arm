@@ -215,8 +215,23 @@ python tools/arm_app.py           # app
 | 4 | J5 đổi sang servo 180° (firmware + app) | **code xong 16/12** (Vinh đã thay servo); chưa nạp/thử trên tay thật | Chi tiết bên dưới |
 | 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
 | 6 | **Thử I2C tay master chỉ với USB, trước khi cắm 12 V** | **đang làm** (19/12): I2C đạt; còn xoay từng khớp + 12 V | Gộp với việc 2: lệnh `I2C` + `MIMIC`. Chi tiết bên dưới |
+| 7 | **Vinh: nhận lại chân + giảm nhiễu tay master** (chỉ USB) | **chờ Vinh làm trên tay thật** (21/12) | Danh sách bên dưới. Chưa cắm 12 V |
 
 Thứ tự (cập nhật 19/12, tay master đã nối xong): **6 + 2 → 3 → 4 → 5**. Việc 3 nhỏ, chen vào lúc nào cũng được. Hạn: đã trễ mốc 18/12; master phải bám được trên tay thật **sớm nhất có thể** để Vinh tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
+
+### Việc 7: Vinh làm trước, theo thứ tự (21/12, chỉ USB, 12 V vẫn rút)
+
+Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân): I2C tốt (`0x48 0x49`, SDA/SCL ok), nhưng kênh J1 đứng ở 26 339 (≈ 3,3 V): một chân đầu (3V3) của chiết áp, hoặc dây 3V3, đang nằm ở đầu vào đó. Nhiễu (log 19/12, ~5 phút): khi đứng yên gần sạch (trừ J4: 25 gai/phút); khi xoay 40–150 gai/phút, dồn vào vài chỗ cố định của hành trình (J5 ở ~90 %, J4 ở ~40 %, J3 ở ~10 %, J1 ở ~60 %) → con chạy WH148 mất tiếp xúc, không phải nhiễu điện từ.
+
+1. **Đóng mọi app**, chạy `python tools/master_pins.py`: xoay lần lượt J1…J5, gạt công tắc. Tool tự tìm đầu vào ADS của từng khớp, cảnh báo dây sai (không cột nào chạy = chân giữa chiết áp không tới ADS; cột luôn 3,3 V = chân đầu cắm vào đó; chạm đầu hành trình). Bấm **Lưu** → `settings.json` `master.channel_map` (sim + monitor dùng luôn, không cần nạp firmware). Đổi bảng thì home cũ bị xóa.
+2. Khớp nào **không cột nào chạy**: rút USB, đo thông mạch chân GIỮA chiết áp ↔ chân A0–A3 tương ứng; chân hai đầu ↔ 3V3 và GND. Sửa dây rồi làm lại bước 1.
+3. **Hàn tụ 100 nF** (gốm, mã 104) từ mỗi chân A0…A3 của cả hai ADS xuống GND, đặt sát ADS (8 tụ).
+4. **J4**: hàn lại 3 chân chiết áp và dây của nó (nhiễu cả khi đứng yên). Dupont mạch 1 ↔ mạch 2: cố định bằng keo nóng hoặc thay bằng dây hàn.
+5. Xoay từng chiết áp hết tầm 20–30 lần (hoặc xịt contact cleaner). J3: lắp lại trục cho home nằm giữa hành trình (đang sát 0 V).
+6. Nếu J4/J5 vẫn nhiều gai: thay chiết áp (loại tốt hơn WH148).
+7. Mở `python tools/master_sim.py`, đặt tay master về tư thế home, bấm **Ghi chiết áp**. Kiểm tra từng khớp quay đúng chiều (sai thì tích **Đảo**).
+8. Đo lại nhiễu: `python tools/master_monitor.py --log sau.csv` 2–3 phút (vừa xoay vừa để yên), gửi file để so với số 19/12.
+9. Xong cả 8 bước mới cắm 12 V (việc 5).
 
 ### Việc 6: thử I2C tay master (chỉ USB, CHƯA cắm 12 V)
 
@@ -342,6 +357,7 @@ Thứ tự (cập nhật 19/12, tay master đã nối xong): **6 + 2 → 3 → 4
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-21 — coder — Vinh cắm nhầm chân tay master: thêm `tools/master_pins.py` (xoay từng khớp → tự tìm đầu vào ADS, cảnh báo dây sai, lưu `settings.json` `master.channel_map`); `master_sim.py`/`master_monitor.py` dùng bảng này (`master_filter.apply_map`), không cần nạp firmware. Thử bằng dữ liệu giả (J1/J5/công tắc đổi chỗ → nhận đúng); **chưa thử trên tay thật**. Phân tích nhiễu theo vị trí/chuyển động, ghi việc 7 (danh sách Vinh làm trước)
 - 2026-12-19 — coder — I2C mất kết nối giữa chừng: do tiếp xúc dây Dupont (cắm lại là hết); thêm giải cứu bus + lệnh `I2C` đo mức chân (ok/open/LOW). Nhiễu: đứng yên chỉ ~0,1°; gai lớn đơn lẻ là con chạy WH148 mất tiếp xúc (mạch 2 không tụ) → khuyên hàn tụ 100 nF ở A0–A3. Thêm `tools/armapp/master_filter.py` (trung vị 5, mượt 80 ms, giữ 0,5°), `tools/master_monitor.py` (bảng số), `tools/master_sim.py` (mô phỏng tay master chồng lên tay lớn, home = tư thế Vinh chụp, lưu `settings.json` khóa `master`). Sửa lỗi có sẵn: `settings.load()` bỏ khóa không có mặc định → mất `pick` (điểm gắp-đặt) mỗi lần mở app; giờ giữ mọi khóa
 - 2026-12-19 — coder — việc 6 bước 1–2 (chỉ USB, 12 V rút, master đứng yên ở tư thế home trong ảnh Vinh gửi): lệnh `I2C` mới → `I2C 0x48 0x49` ✔; `MIMIC 1` 50,2 dòng/s, không `A ERR` ✔. Số đo 5 s (trung bình / nhiễu max−min, đếm; 3,3 V ≈ 26 400): J1 20223 / **345**, J2 25905 / 5, J3 189 / 13, J4 17412 / **579**, J5 7505 / 11, sw 26409 / 5 (= HÚT), vref ≈ 0 (không nối). Nghi vấn: **J2 sát 3,3 V và J3 sát 0 V** dù đứng ở home (cuối tầm chiết áp, hay dây giữa chạm 3V3/GND?); **J1, J4 nhiễu 4–7°** (mạch 2 không tụ; dây/tiếp xúc chiết áp?). Tay lớn lúc đó (`P`, servo off): đế 109,0 · vai 117,5 · khuỷu 119,9 · cổ tay 55,1 · J5 8,9. Chưa xoay từng khớp, chưa cắm 12 V. Firmware nạp bằng env `robot_arm_local`
 - 2026-12-19 — head (Claude desktop) — Vinh báo tay master đã in, lắp, nối xong (cả công tắc, header, mạch 2). Ghi việc 6 (thử I2C chỉ USB trước 12 V, lệnh `I2C`), đổi thứ tự 6 + 2 → 3 → 4 → 5. ESP32 không cắm ở máy head nên chưa thử được gì trên phần cứng
