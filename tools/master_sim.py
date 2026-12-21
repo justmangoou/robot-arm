@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_link import Link  # noqa: E402
+from armapp.master_link import Link, switch_to  # noqa: E402
 from armapp.pin_finder import PinFinder  # noqa: E402
 from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
 from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map, explain_bus  # noqa: E402
@@ -293,6 +293,10 @@ class Sim(QWidget):
         tools_row = QHBoxLayout()
         tools_row.addWidget(restart)
         tools_row.addWidget(pins)
+        pot_test = QPushButton("Test từng chiết áp (khi hàn lại)")
+        pot_test.setToolTip("Mở công cụ test lần lượt J1 … J5 rồi công tắc: để yên / xoay hết tầm / để yên, báo ĐẠT hay HỎNG")
+        pot_test.clicked.connect(lambda: switch_to("master_pottest.py", self.port, self))
+        tools_row.addWidget(pot_test)
         self.home_l = QLabel()
         self.home_l.setStyleSheet("color:#8b949e")
         self.home_l.setWordWrap(True)

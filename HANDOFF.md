@@ -215,7 +215,7 @@ python tools/arm_app.py           # app
 | 4 | J5 đổi sang servo 180° (firmware + app) | **code xong 16/12** (Vinh đã thay servo); chưa nạp/thử trên tay thật | Chi tiết bên dưới |
 | 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **sẵn sàng cho coder**, làm sau việc 2 và 4 | Chi tiết bên dưới |
 | 6 | **Thử I2C tay master chỉ với USB, trước khi cắm 12 V** | **đang làm** (19/12): I2C đạt; còn xoay từng khớp + 12 V | Gộp với việc 2: lệnh `I2C` + `MIMIC`. Chi tiết bên dưới |
-| 7 | **Vinh: nhận lại chân + giảm nhiễu tay master** (chỉ USB) | **chờ Vinh làm trên tay thật** (21/12) | Danh sách bên dưới. Chưa cắm 12 V |
+| 7 | **Vinh: nhận lại chân + giảm nhiễu tay master** (chỉ USB) | **chờ Vinh làm trên tay thật** (21/12): Vinh đang hàn lại / thay **tất cả** chiết áp, test từng cái J1→J5→công tắc bằng `tools/master_pottest.py` | Danh sách bên dưới. Chưa cắm 12 V |
 
 Thứ tự (cập nhật 19/12, tay master đã nối xong): **6 + 2 → 3 → 4 → 5**. Việc 3 nhỏ, chen vào lúc nào cũng được. Hạn: đã trễ mốc 18/12; master phải bám được trên tay thật **sớm nhất có thể** để Vinh tập trên khay tới 23/12. Mỗi việc một commit (code + HANDOFF). Ghi rõ cái gì đã thử trên tay thật, cái gì chưa.
 
@@ -358,6 +358,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-21 — coder — Vinh hàn lại / thay tất cả chiết áp: thêm `tools/master_pottest.py` (+ nút **Test từng chiết áp** trong `master_sim.py`). Chọn khớp (tự nhảy sang khớp chưa test), 3 bước: để yên 4 s → xoay chậm hết tầm (≥ 40°) → để yên 3 s; công tắc: gạt 4 lần. Báo ĐẠT / ĐẠT (có lưu ý) / HỎNG kèm lý do (rung khi đứng yên, gai, nhảy cóc khi xoay, đứng ở 0 V/3,3 V, khớp đã đạt nhảy theo = dây chạm), đồ thị thô 10 s của khớp đang chọn, ghi `pot_tests.log` (không vào git). Logic ở `tools/armapp/pot_test.py`. Thử bằng dữ liệu giả (tốt → ĐẠT, nhiễu kiểu J4 → HỎNG, chân giữa ở 3,3 V → HỎNG, công tắc tốt/lưng chừng); **chưa thử trên tay thật**
 - 2026-12-21 — coder — `master_sim.py`: bảng theo dõi từng khớp (tên to J1…J5 + công tắc, đầu vào ADS, thanh vị trí 0–3,3 V, trạng thái màu ỔN / ĐANG XOAY / NHIỄU / HẾT TẦM / LỖI + lý do), nhãn J2/J3/J4 trên hình đổi màu theo trạng thái (`tools/armapp/joint_watch.py`: tốc độ, gai, độ nhám = trung vị |sai phân bậc 2|). Thử bằng log 21/12 (J4 nhiễu → NHIỄU, J1 → ỔN) và chụp màn hình với board thật
 - 2026-12-21 — coder — Đọc sai mọi khớp là do **giắc 8 chân ở đế tay master cắm ngược 180°** (dấu hiệu: đầu vào J1 đứng yên ở 0 V hoặc 3,3 V = dây công tắc; đầu vào công tắc ~1,7 V = chiết áp J1; xoay J5 thì 0x48 A2 chạy). Vinh đã cắm lại đúng sơ đồ: công tắc 3,3 V, J1 ~2,5 V ✔; bảng chân về mặc định, Đảo bỏ hết, home phải ghi lại. Nhiễu đo 21/12 (đứng yên, sau lọc): J1 ≤0,7°, J5 0°, J2 ~4°, J3 ~6°, **J4 9–48° (chân giữa lúc chạm lúc không: hàn lại / thay)**. J5 quay hết tầm điện chiết áp: lắp lại cho home ở giữa
 - 2026-12-21 — coder — Vinh: mọi khớp đọc sai (đã cắm lại dây; chưa lưu bảng chân, home cũ). Đưa nhận diện chân vào ngay `master_sim.py`: nút **Đọc lại khớp** mở khung xoay lần lượt J1…J5 + công tắc (`tools/armapp/pin_finder.py`), **Lưu bảng chân** → `master.channel_map`, xóa home cũ, nhắc Ghi chiết áp. Thử bằng dữ liệu giả (J1/J5/công tắc đổi chỗ → đúng, số sau lưu đi theo bảng mới); chưa thử với Vinh xoay tay thật
