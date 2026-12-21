@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map  # noqa: E402
+from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QPushButton, QWidget,
                                QHBoxLayout, QVBoxLayout)
 
@@ -150,7 +150,9 @@ class Monitor(QWidget):
         *done, self.buf = self.buf.split(b"\n")
         for raw in done:
             ln = raw.decode(errors="replace").strip()
-            if ln.startswith("A ERR"):
+            if explain_bus(ln):
+                self.err = explain_bus(ln)
+            elif ln.startswith("A ERR") and not self.err.startswith("Dây"):
                 self.err = ln
             elif ln.startswith("A "):
                 try:

@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map  # noqa: E402
+from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
 M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
@@ -142,6 +142,8 @@ class Sim(QWidget):
         self.sw = None
         self.last_ok = 0.0
         self.last_ask = 0.0
+        self.err = ""
+        self.err_t = 0.0
         self.board = {}            # servo name -> (angle, lo, hi); "base" -> angle
         self.s = cfg.load()
         self.cal = k.Calib(self.s["upright"], self.s["trim"], self.s["flip"], self.s.get("wrist_cal") or [])
@@ -302,6 +304,10 @@ class Sim(QWidget):
         *done, self.buf = self.buf.split(b"\n")
         for raw in done:
             ln = raw.decode(errors="replace").strip()
+            if explain_bus(ln):
+                self.err = explain_bus(ln)
+                self.err_t = now
+                continue
             if ln.startswith("A ") and not ln.startswith("A ERR"):
                 try:
                     vals = [int(v) for v in ln.split()[1:8]]
@@ -330,7 +336,8 @@ class Sim(QWidget):
 
     def render(self, now):
         ok = now - self.last_ok < 0.3
-        self.status.setText("● Đang nhận số đo tay master" if ok else "● Mất tín hiệu tay master (kiểm tra dây I2C)")
+        self.status.setText("● Đang nhận số đo tay master" if ok else "● Mất tín hiệu tay master: "
+                           + (self.err if now - self.err_t < 3 else "kiểm tra dây I2C"))
         self.status.setStyleSheet("color:#3fb950" if ok else "color:#ff7b72")
         if self.sw is not None:
             suck = self.sw * VOLT > 2.0

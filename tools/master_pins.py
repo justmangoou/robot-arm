@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, Q
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_filter import ADS_INPUTS, DEFAULT_MAP, ROLES, channel_map  # noqa: E402
+from armapp.master_filter import ADS_INPUTS, DEFAULT_MAP, ROLES, channel_map, explain_bus  # noqa: E402
 
 FULL = 26400                 # counts at 3.3 V
 RAIL = 0.02 * FULL           # within 2 % of 0 V / 3.3 V = "at the rail"
@@ -287,7 +287,9 @@ class Pins(QWidget):
         *done, self.buf = self.buf.split(b"\n")
         for raw in done:
             ln = raw.decode(errors="replace").strip()
-            if ln.startswith("A ERR"):
+            if explain_bus(ln):
+                self.err = explain_bus(ln)
+            elif ln.startswith("A ERR") and not self.err.startswith("Dây"):
                 self.err = ln
                 continue
             if not ln.startswith("A "):

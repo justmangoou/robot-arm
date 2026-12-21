@@ -90,3 +90,16 @@ def channel_map(settings: dict) -> list[int]:
 def apply_map(vals: list[int], cmap: list[int]) -> list[int]:
     """Raw "A" line values (firmware order) -> values in role order J1..J5, switch, vref."""
     return [vals[i] for i in cmap]
+
+
+def explain_bus(line: str) -> str | None:
+    """Board message about the master's I2C bus -> what it means, in Vietnamese; None if not one."""
+    if not line.startswith("I2C bus STILL STUCK"):
+        return None
+    if "SCL LOW" in line:
+        return ("Dây SCL (GPIO7) đang bị kéo về 0 V: có thứ gì đó nối SCL xuống GND (dây chiết áp / GND cắm nhầm "
+                "vào SCL, hoặc dây bị kẹp, chạm khi xoay). Board tự nối lại khi hết chạm.")
+    if "SDA LOW" in line:
+        return ("Dây SDA (GPIO6) đang bị kéo về 0 V: có thứ gì đó nối SDA xuống GND, hoặc một ADS bị treo. "
+                "Board tự nối lại khi hết chạm.")
+    return "Bus I2C bị kẹt. Board tự thử nối lại mỗi giây."
