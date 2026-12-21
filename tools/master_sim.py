@@ -26,6 +26,7 @@ from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
 from armapp.master_link import Link  # noqa: E402
 from armapp.pin_finder import PinFinder  # noqa: E402
+from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
 from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map, explain_bus  # noqa: E402
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
@@ -67,6 +68,7 @@ class SideView(QWidget):
         self.setMinimumSize(420, 280)
         self.big = None     # big arm tilts (a1, a2, a3), now
         self.master = None  # master tilts, drawn x2 over the big arm
+        self.colors = {}    # "J2".."J4" -> colour of that joint's state
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -95,6 +97,83 @@ class SideView(QWidget):
             arm(self.big, (k.H, k.L1, k.L2, k.L4), "#6e7681", 14)
         if self.master is not None:
             arm(self.master, (k.H, 2 * M_L1, 2 * M_L2, 2 * M_L4), "#5fa8ff", 5)
+            f = QFont()
+            f.setPointSize(13)
+            f.setBold(True)
+            p.setFont(f)
+            pts = [pt(*xy) for xy in chain_len(self.master, k.H, 2 * M_L1, 2 * M_L2, 2 * M_L4)]
+            for name, c in zip(("J2", "J3", "J4"), pts[1:4]):
+                p.setPen(QColor(self.colors.get(name, "#e6e6e6")))
+                p.drawText(QPointF(c.x() + 10, c.y() - 10), name)
+
+
+class PosBar(QWidget):
+    """0 V ... 3.3 V with the reading as a marker; red ends = end of the pot."""
+
+    def __init__(self):
+        super().__init__()
+        self.v = None
+        self.color = "#58a6ff"
+        self.setMinimumSize(160, 16)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        w, h = self.width(), self.height()
+        p.fillRect(0, 0, w, h, QColor("#222831"))
+        p.fillRect(0, 0, int(0.03 * w), h, QColor("#5a1d1d"))
+        p.fillRect(int(0.97 * w), 0, w, h, QColor("#5a1d1d"))
+        if self.v is not None:
+            x = int(max(0.0, min(1.0, self.v / 26400)) * w)
+            p.fillRect(x - 3, 0, 6, h, QColor(self.color))
+
+
+class JointPanel(QWidget):
+    """One row per joint: name, ADS input, position, state badge, why."""
+
+    NAMES = ["J1  ĐẾ", "J2  VAI", "J3  KHUỶU", "J4  CỔ TAY", "J5  ĐẦU XOAY", "CÔNG TẮC"]
+
+    def __init__(self):
+        super().__init__()
+        g = QGridLayout(self)
+        g.setContentsMargins(0, 4, 0, 0)
+        g.setVerticalSpacing(3)
+        big = QFont()
+        big.setPointSize(13)
+        big.setBold(True)
+        small = QFont()
+        small.setPointSize(9)
+        self.rows = []
+        for i, n in enumerate(self.NAMES):
+            name = QLabel(n)
+            name.setFont(big)
+            name.setMinimumWidth(150)
+            ads = QLabel("")
+            ads.setStyleSheet("color:#8b949e")
+            ads.setFont(small)
+            bar = PosBar()
+            badge = QLabel("–")
+            badge.setFont(big)
+            badge.setMinimumWidth(130)
+            badge.setAlignment(Qt.AlignCenter)
+            why = QLabel("")
+            why.setWordWrap(True)
+            why.setMinimumWidth(320)
+            for c, wdg in enumerate((name, ads, bar, badge, why)):
+                g.addWidget(wdg, i, c)
+            self.rows.append((name, ads, bar, badge, why))
+        g.setColumnStretch(2, 1)
+        g.setColumnStretch(4, 2)
+
+    def show_row(self, i, ads, value, state, why):
+        name, ads_l, bar, badge, why_l = self.rows[i]
+        color = COLORS.get(state, COLORS[None])
+        ads_l.setText(ads)
+        bar.v, bar.color = value, color
+        bar.update()
+        badge.setText(state or "–")
+        badge.setStyleSheet(f"color:#0d1117;background:{color};border-radius:4px;padding:2px 6px")
+        name.setStyleSheet(f"color:{color}")
+        why_l.setText(why)
 
 
 class Dial(QWidget):
@@ -105,6 +184,7 @@ class Dial(QWidget):
         self.title = title
         self.setMinimumSize(140, 140)
         self.big = self.master = None
+        self.color = "#8b949e"
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -115,8 +195,12 @@ class Dial(QWidget):
         r = min(w, h) / 2 - 22
         p.setPen(QPen(QColor("#30363d"), 2))
         p.drawEllipse(c, r, r)
-        p.setPen(QColor("#8b949e"))
-        p.drawText(8, 16, self.title)
+        f = QFont()
+        f.setPointSize(12)
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(QColor(self.color))
+        p.drawText(8, 18, self.title)
         for ang, color, width in ((self.big, "#6e7681", 10), (self.master, "#5fa8ff", 4)):
             if ang is None:
                 continue
@@ -158,8 +242,10 @@ class Sim(QWidget):
         self.status.setFont(big)
         self.status.setWordWrap(True)
         self.side = SideView()
-        self.dial_b = Dial("Đế J1 (nhìn từ trên)")
-        self.dial_5 = Dial("J5 xoay đầu hút")
+        self.watch = [JointWatch() for _ in range(5)]
+        self.panel = JointPanel()
+        self.dial_b = Dial("J1 ĐẾ (nhìn từ trên)")
+        self.dial_5 = Dial("J5 ĐẦU XOAY")
         grid = QGridLayout()
         heads = ["Khớp", "Góc home", "Chiết áp", "Đã xoay từ home", "Góc master", "Lệnh cho tay lớn", "Đảo"]
         for c, t in enumerate(heads):
@@ -265,6 +351,7 @@ class Sim(QWidget):
         right = QVBoxLayout()
         right.addWidget(self.status)
         right.addLayout(tools_row)
+        right.addWidget(self.panel)
         right.addWidget(self.finder_box)
         self.normal_box = QWidget()
         nb = QVBoxLayout(self.normal_box)
@@ -278,8 +365,8 @@ class Sim(QWidget):
         right.addWidget(self.normal_box)
         right.addStretch()
         lay = QHBoxLayout(self)
-        lay.addLayout(left, 3)
-        lay.addLayout(right, 2)
+        lay.addLayout(left, 2)
+        lay.addLayout(right, 3)
         avail = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1300, avail.width() - 40), min(700, avail.height() - 40))
         self.move(avail.x() + 20, avail.y() + 10)
@@ -440,6 +527,8 @@ class Sim(QWidget):
                 self.last_ok = now
                 self.counts = self.filt.feed(vals[:5], now)
                 self.sw = vals[5]
+                for wch, v in zip(self.watch, vals[:5]):
+                    wch.feed(v, now)
                 continue
             m = RE_SERVO.match(ln)
             if m:
@@ -454,6 +543,30 @@ class Sim(QWidget):
         self.render(now)
         if self.finder_box.isVisible():
             self.render_finder(now)
+
+    # ---------- joint panel ----------
+
+    def render_panel(self, now, alive):
+        colors = {}
+        for i, wch in enumerate(self.watch):
+            wch.update(now, alive)
+            self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], wch.value, wch.state, wch.why)
+            colors[f"J{i + 1}"] = COLORS.get(wch.state, COLORS[None])
+        self.side.colors = colors
+        self.dial_b.color = colors["J1"]
+        self.dial_5.color = colors["J5"]
+        sw = self.sw if alive else None
+        if sw is None or sw < 0:
+            st, why = None, "không có dữ liệu"
+        elif sw * VOLT > 2.8:
+            st, why = "HÚT", "≈ 3,3 V"
+        elif sw * VOLT < 0.5:
+            st, why = "NHẢ", "≈ 0 V"
+        else:
+            st, why = FAULT, f"{sw * VOLT:.2f} V: công tắc chỉ có 0 V hoặc 3,3 V → dây công tắc sai / đang là chiết áp"
+        COLORS.setdefault("HÚT", "#ffa657")
+        COLORS.setdefault("NHẢ", "#3fb950")
+        self.panel.show_row(5, ADS_INPUTS[self.cmap[5]], sw if sw is not None and sw >= 0 else None, st, why)
 
     # ---------- drawing ----------
 
@@ -499,6 +612,7 @@ class Sim(QWidget):
             self.side.master = mdeg[1:4]
             self.dial_b.master = mdeg[0]
             self.dial_5.master = mdeg[4] - 90
+        self.render_panel(now, ok)
         self.side.update()
         self.dial_b.update()
         self.dial_5.update()
