@@ -5,7 +5,7 @@ Close the other master tools first (one program per serial port). USB only.
 
 Every CHECK_S seconds it sends the board's I2C command. The board answers
   I2C lines: SDA(GPIO6) <open|ok|LOW>, SCL(GPIO7) <open|ok|LOW>
-  I2C 0x48 0x49 | I2C NONE
+  I2C 0x49 0x4A | I2C NONE
 (open: nothing on the wire; ok: a module's pull-up is there; LOW: held at 0 V = short to GND, a
 wire on ADDR/GND, or a module without 3V3). Each step says what the answer must be; a step is ĐẠT
 after PASS_COUNT matching answers in a row, HỎNG at once on an answer that points at a wiring fault.
@@ -78,13 +78,15 @@ def check_sda(sda, scl, dev):
         return WAIT, "SDA vẫn hở: dây GPIO6 chưa tiếp xúc (cắm chặt lại, kiểm tra mối hàn)."
     if scl == "open":
         return FAIL, "SCL lại hở: dây SCL của bước trước bị tuột. Cắm lại."
-    if "0x48" in dev:
-        extra = f" (thấy thêm {' '.join(a for a in dev if a != '0x48')}: còn module khác đang nối)" if len(dev) > 1 else ""
-        return PASS, "SDA ok, SCL ok, module 0x48 trả lời: đúng." + extra
+    if "0x4A" in dev:
+        extra = f" (thấy thêm {' '.join(a for a in dev if a != '0x4A')}: còn module khác đang nối)" if len(dev) > 1 else ""
+        return PASS, "SDA ok, SCL ok, module 0x4A trả lời: đúng." + extra
     if "0x49" in dev:
-        return FAIL, "Module trả lời ở 0x49, không phải 0x48: chân ADDR đang nối 3V3, phải nối GND."
-    if "0x4A" in dev or "0x4B" in dev:
-        return FAIL, "Module trả lời ở 0x4A/0x4B: chân ADDR đang nối vào SDA/SCL, phải nối GND."
+        return FAIL, "Module trả lời ở 0x49, không phải 0x4A: chân ADDR đang nối 3V3, phải nối SDA."
+    if "0x4B" in dev:
+        return FAIL, "Module trả lời ở 0x4B: chân ADDR đang nối SCL, phải nối SDA (chân ngay cạnh)."
+    if "0x48" in dev:
+        return FAIL, "Module trả lời ở 0x48: chân ADDR đang nối GND, phải nối SDA."
     return WAIT, ("Hai dây ok nhưng không module nào trả lời: SDA và SCL có thể đang đổi chỗ cho nhau "
                   "(GPIO6 phải vào SDA, GPIO7 vào SCL), hoặc module hỏng.")
 
@@ -95,28 +97,29 @@ def check_both(sda, scl, dev):
     if scl == "LOW":
         return FAIL, low_msg("SCL", "Có thể dây SCL của module 0x49 cắm nhầm. ")
     if sda == "open" or scl == "open":
-        return FAIL, "SDA hoặc SCL lại hở: dây của module 0x48 bị tuột khi nối 0x49. Cắm lại."
-    if "0x48" in dev and "0x49" in dev:
-        return PASS, "Thấy cả 0x48 và 0x49: bus I2C xong."
-    if "0x48" in dev and len(dev) == 1:
-        return WAIT, ("Chỉ thấy 0x48. Module 0x49: kiểm tra VDD→3V3, GND, ADDR→3V3 (không phải GND), "
-                      "SDA/SCL chung với 0x48 và đúng thứ tự chân.")
-    if "0x48" not in dev and "0x49" in dev:
-        return FAIL, "Mất 0x48 khi nối 0x49: dây của 0x48 bị tuột, hoặc cả hai module cùng ADDR→3V3."
+        return FAIL, "SDA hoặc SCL lại hở: dây của module 0x4A bị tuột khi nối 0x49. Cắm lại."
+    if "0x4A" in dev and "0x49" in dev:
+        return PASS, "Thấy cả 0x4A và 0x49: bus I2C xong."
+    if "0x4A" in dev and len(dev) == 1:
+        return WAIT, ("Chỉ thấy 0x4A. Module 0x49: kiểm tra VDD→3V3, GND, ADDR→3V3 (không phải GND), "
+                      "SDA/SCL chung với 0x4A và đúng thứ tự chân.")
+    if "0x4A" not in dev and "0x49" in dev:
+        return FAIL, "Mất 0x4A khi nối 0x49: dây của 0x4A bị tuột, hoặc cả hai module cùng ADDR→3V3."
     if not dev:
         return FAIL, ("Không module nào trả lời sau khi nối 0x49: dây SDA/SCL của 0x49 đổi chỗ cho nhau, "
-                      "hoặc cả hai ADDR cùng nối GND (trùng địa chỉ).")
-    return WAIT, f"Thấy {' '.join(dev)}: chưa đúng 0x48 + 0x49, xem lại chân ADDR của từng module."
+                      "hoặc hai module trùng địa chỉ (ADDR giống nhau).")
+    return WAIT, f"Thấy {' '.join(dev)}: chưa đúng 0x4A + 0x49, xem lại chân ADDR của từng module."
 
 
 STEPS = [
     ("Rút hết dây khỏi ESP32", "Không dây nào cắm vào GPIO6, GPIO7.", "SDA hở, SCL hở", check_bare),
-    ("Cấp nguồn module 0x48", "Nối module 0x48: VDD→3V3, GND→GND, ADDR→GND. CHƯA nối SDA/SCL.",
+    ("Cấp nguồn module 0x4A", "Nối module 0x4A: VDD→3V3, GND→GND, ADDR→chân SDA ngay trên module. "
+     "CHƯA nối dây SDA/SCL tới ESP32.",
      "SDA hở, SCL hở", check_bare),
-    ("Nối SCL", "Nối dây GPIO7 → chân SCL của module 0x48.", "SCL ok, SDA hở", check_scl),
-    ("Nối SDA", "Nối dây GPIO6 → chân SDA của module 0x48.", "SDA ok, SCL ok, thấy 0x48", check_sda),
-    ("Nối module 0x49", "Nối module 0x49: VDD→3V3, GND→GND, ADDR→3V3, SCL và SDA nối chung với 0x48.",
-     "thấy 0x48 và 0x49", check_both),
+    ("Nối SCL", "Nối dây GPIO7 → chân SCL của module 0x4A.", "SCL ok, SDA hở", check_scl),
+    ("Nối SDA", "Nối dây GPIO6 → chân SDA của module 0x4A.", "SDA ok, SCL ok, thấy 0x4A", check_sda),
+    ("Nối module 0x49", "Nối module 0x49: VDD→3V3, GND→GND, ADDR→3V3, SCL và SDA nối chung với 0x4A.",
+     "thấy 0x4A và 0x49", check_both),
 ]
 
 

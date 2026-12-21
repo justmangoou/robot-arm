@@ -8,7 +8,7 @@ static constexpr uint8_t kRegConfig = 0x01;
 static constexpr uint16_t kCfgBase = 0x8000 | 0x0200 | 0x0100 | 0x00E0 | 0x0003;
 
 static int moduleIndex(uint8_t addr) {
-  return addr == 0x48 ? 0 : 1;
+  return addr == 0x49 ? 1 : 0;
 }
 
 void MasterPots::setup() {

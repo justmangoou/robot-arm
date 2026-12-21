@@ -291,7 +291,7 @@ void Console::printHelp() const {
       "  X          stop\r\n"
       "Master arm\r\n"
       "  MIMIC 1/0  start / stop sending \"A j1 j2 j3 j4 j5 sw vref\" (raw ADC) every 20 ms\r\n"
-      "  I2C        list the I2C addresses that answer (should be 0x48 0x49)\r\n"
+      "  I2C        list the I2C addresses that answer (should be 0x49 0x4A)\r\n"
       "Servo setup\r\n"
       "  SETHOME    servo positions now become home\r\n"
       "  SETREACH   servo positions now become the reach pose\r\n"
