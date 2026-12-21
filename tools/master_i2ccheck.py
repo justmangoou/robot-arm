@@ -57,8 +57,9 @@ def check_scl(sda, scl, dev):
     if sda == "LOW":
         return FAIL, low_msg("SDA", "Bước này chưa nối SDA mà SDA đã 0 V: ")
     if scl == "open":
-        return WAIT, ("SCL vẫn hở: dây GPIO7 chưa tiếp xúc (cắm chặt lại, kiểm tra mối hàn), hoặc module chưa có "
-                      "3V3 (đo VDD–GND của module phải ≈ 3,3 V).")
+        return WAIT, ("SCL vẫn hở: module chưa có nguồn (đo VDD–GND trên chân module phải ≈ 3,3 V; bước 2 "
+                      "không kiểm được nguồn vì chưa nối SCL/SDA), hoặc dây GPIO7 chưa tiếp xúc (cắm chặt lại, "
+                      "kiểm tra mối hàn).")
     if sda == "ok":
         return FAIL, "SDA cũng ok dù chưa nối: dây SDA đã cắm sẵn ở đâu đó, rút ra để thử riêng SCL."
     return PASS, "SCL ok, SDA hở: đúng. Dây GPIO7 → SCL tốt."
@@ -69,6 +70,10 @@ def check_sda(sda, scl, dev):
         return FAIL, low_msg("SDA", "")
     if scl == "LOW":
         return FAIL, low_msg("SCL", "")
+    if sda == "open" and scl == "open":
+        return FAIL, ("Cả SDA và SCL đều hở (bước 3 SCL đã ok): module MẤT NGUỒN. Điện trở kéo lên trên module "
+                      "nối vào VDD, mất 3V3/GND là cả hai dây thành hở. Đo VDD–GND ngay trên chân module: phải "
+                      "≈ 3,3 V. Không có: dây 3V3 hoặc GND tuột / tiếp xúc kém (lúc cắm dây SDA chạm làm lỏng).")
     if sda == "open":
         return WAIT, "SDA vẫn hở: dây GPIO6 chưa tiếp xúc (cắm chặt lại, kiểm tra mối hàn)."
     if scl == "open":
