@@ -20,7 +20,6 @@ import sys
 import time
 from pathlib import Path
 
-import serial
 from serial.tools import list_ports
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
@@ -29,6 +28,7 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, Q
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
+from armapp.master_link import Link, switch_to  # noqa: E402
 from armapp.master_filter import ADS_INPUTS, DEFAULT_MAP, ROLES, channel_map, explain_bus  # noqa: E402
 
 FULL = 26400                 # counts at 3.3 V
@@ -78,11 +78,8 @@ class Pins(QWidget):
         super().__init__()
         self.setWindowTitle(f"Nhận diện chân tay master — {port}")
         self.setStyleSheet("QWidget{background:#14171c;color:#e6e6e6} QPushButton{padding:6px 14px}")
-        self.ser = serial.Serial(None, 115200, timeout=0)
-        self.ser.port = port
-        self.ser.dtr = False  # no reset on open (see master_monitor.py)
-        self.ser.rts = False
-        self.ser.open()
+        self.port = port
+        self.link = Link(port)
         self.buf = b""
         self.last_ok = 0.0
         self.last_ask = 0.0
@@ -104,6 +101,7 @@ class Pins(QWidget):
         mono = QFont("Consolas")
         mono.setPointSize(12)
         self.status = QLabel("Đang chờ dữ liệu…")
+        self.status.setWordWrap(True)
         self.task = QLabel("Bấm \"Bắt đầu\". Mỗi bước xoay đúng 1 khớp, các khớp khác để yên.")
         self.task.setFont(big)
         self.task.setWordWrap(True)
@@ -139,6 +137,15 @@ class Pins(QWidget):
             btns.addWidget(b)
         btns.addStretch()
         btns.addWidget(self.b_save)
+        b_restart = QPushButton("Khởi động lại kết nối")
+        b_restart.setToolTip("Mở lại cổng, gỡ + quét lại bus I2C, đọc lại từ đầu (giữ các khớp đã nhận)")
+        b_restart.clicked.connect(self.restart)
+        b_sim = QPushButton("Mở mô phỏng tay máy")
+        b_sim.clicked.connect(lambda: switch_to("master_sim.py", self.port, self))
+        btns2 = QHBoxLayout()
+        btns2.addWidget(b_restart)
+        btns2.addStretch()
+        btns2.addWidget(b_sim)
         cur = channel_map(cfg.load())
         self.cur = cur
         now_map = ", ".join(f"{ROLES[r]}={ADS_INPUTS[cur[r]]}" for r in range(6))
@@ -150,6 +157,7 @@ class Pins(QWidget):
         lay.addWidget(self.task)
         lay.addLayout(grid)
         lay.addLayout(btns)
+        lay.addLayout(btns2)
         lay.addWidget(self.result)
         lay.addWidget(hint)
         lay.addStretch()
@@ -274,19 +282,31 @@ class Pins(QWidget):
 
     # ---------- serial ----------
 
+    def restart(self):
+        """Start reading again: reopen the port, recover + re-scan I2C, forget readings (keep found roles)."""
+        self.buf = b""
+        self.err = ""
+        self.last_ok = 0.0
+        self.last_ask = time.monotonic()  # restart() already turns the stream on
+        self.now_v = [None] * 7
+        self.win = [collections.deque(maxlen=3) for _ in range(7)]
+        self.all_lo = [None] * 7
+        self.all_hi = [None] * 7
+        self.link.restart()
+        if 0 <= self.step < len(STEPS):
+            self.go(self.step)  # this step's movement starts over too
+
     def poll(self):
-        try:
-            self.buf += self.ser.read(16384)
-        except serial.SerialException as e:
-            self.status.setText(f"Mất cổng serial: {e}")
-            return
+        self.buf += self.link.read()
         now = time.monotonic()
-        if now - self.last_ok > 1.0 and now - self.last_ask > 1.0:
-            self.ser.write(b"MIMIC 1\n")
+        if self.link.ser is not None and now - self.last_ok > 1.0 and now - self.last_ask > 1.0:
+            self.link.write(b"MIMIC 1\n")
             self.last_ask = now
         *done, self.buf = self.buf.split(b"\n")
         for raw in done:
             ln = raw.decode(errors="replace").strip()
+            if self.link.note_line(ln):
+                continue
             if explain_bus(ln):
                 self.err = explain_bus(ln)
             elif ln.startswith("A ERR") and not self.err.startswith("Dây"):
@@ -318,12 +338,17 @@ class Pins(QWidget):
         self.render(now)
 
     def render(self, now):
-        if now - self.last_ok < 0.3:
-            self.status.setText("Đang nhận dữ liệu từ 2 ADS1115.")
+        i2c = f"   Kiểm tra I2C: {self.link.i2c}" if self.link.i2c else ""
+        if self.link.status():
+            self.status.setText(self.link.status())
+            self.status.setStyleSheet("color:#ff7b72")
+        elif now - self.last_ok < 0.3:
+            self.status.setText("Đang nhận dữ liệu từ 2 ADS1115." + i2c)
             self.status.setStyleSheet("color:#3fb950")
         else:
             self.status.setText("Không có dữ liệu. " + (f"Board báo: {self.err}. " if self.err else "")
-                                + "Kiểm tra dây I2C (chạy lệnh I2C), cáp USB, và đã đóng app khác chưa.")
+                                + "Bấm \"Khởi động lại kết nối\"; vẫn không được thì kiểm tra dây I2C, cáp USB, "
+                                "và đã đóng app khác chưa." + i2c)
             self.status.setStyleSheet("color:#ff7b72")
         role_of = {v: r for r, v in self.found.items()}
         for i, (_, val, volt, bar, mv, who) in enumerate(self.rows):
@@ -340,11 +365,7 @@ class Pins(QWidget):
         self.show_result()
 
     def closeEvent(self, e):
-        try:
-            self.ser.write(b"MIMIC 0\n")
-            self.ser.close()
-        except serial.SerialException:
-            pass
+        self.link.close()
         super().closeEvent(e)
 
 

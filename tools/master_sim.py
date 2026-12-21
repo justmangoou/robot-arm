@@ -15,7 +15,6 @@ import sys
 import time
 from pathlib import Path
 
-import serial
 from serial.tools import list_ports
 from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
@@ -25,6 +24,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
+from armapp.master_link import Link, switch_to  # noqa: E402
 from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
@@ -131,11 +131,8 @@ class Sim(QWidget):
         self.t_start = time.monotonic()
         self.setWindowTitle(f"Mô phỏng tay master — {port}")
         self.setStyleSheet("QWidget{background:#14171c;color:#e6e6e6} QPushButton{padding:6px 14px}")
-        self.ser = serial.Serial(None, 115200, timeout=0)
-        self.ser.port = port
-        self.ser.dtr = False  # no reset on open (see master_monitor.py)
-        self.ser.rts = False
-        self.ser.open()
+        self.port = port
+        self.link = Link(port)
         self.buf = b""
         self.filt = MasterFilter()
         self.counts = [None] * 5   # filtered
@@ -158,6 +155,7 @@ class Sim(QWidget):
         big.setPointSize(12)
         self.status = QLabel("Đang chờ dữ liệu…")
         self.status.setFont(big)
+        self.status.setWordWrap(True)
         self.side = SideView()
         self.dial_b = Dial("Đế J1 (nhìn từ trên)")
         self.dial_5 = Dial("J5 xoay đầu hút")
@@ -198,7 +196,15 @@ class Sim(QWidget):
         copy = QPushButton("Góc home = góc tay lớn hiện tại")
         copy.clicked.connect(self.copy_big)
         ask = QPushButton("Đọc lại tay lớn (P)")
-        ask.clicked.connect(lambda: self.ser.write(b"P\n"))
+        ask.clicked.connect(lambda: self.link.write(b"P\n"))
+        restart = QPushButton("Khởi động lại kết nối (đọc lại từ đầu)")
+        restart.setToolTip("Mở lại cổng, gỡ + quét lại bus I2C, xóa bộ lọc, đọc lại tay lớn")
+        restart.clicked.connect(self.restart)
+        pins = QPushButton("Nhận diện chân…")
+        pins.clicked.connect(lambda: switch_to("master_pins.py", self.port, self))
+        tools_row = QHBoxLayout()
+        tools_row.addWidget(restart)
+        tools_row.addWidget(pins)
         self.home_l = QLabel()
         self.home_l.setStyleSheet("color:#8b949e")
         self.home_l.setWordWrap(True)
@@ -212,6 +218,7 @@ class Sim(QWidget):
         left.addLayout(dials, 2)
         right = QVBoxLayout()
         right.addWidget(self.status)
+        right.addLayout(tools_row)
         right.addLayout(grid)
         right.addWidget(self.sw_l)
         right.addWidget(ask)
@@ -227,7 +234,7 @@ class Sim(QWidget):
         self.move(avail.x() + 20, avail.y() + 10)
         self.show_home()
 
-        self.ser.write(b"P\n")
+        self.link.write(b"P\n")
         self.timer = QTimer(self, interval=30, timeout=self.poll)
         self.timer.start()
 
@@ -291,19 +298,32 @@ class Sim(QWidget):
 
     # ---------- serial ----------
 
+    def restart(self):
+        """Start reading again: reopen the port, recover + re-scan I2C, reset the filter, ask the big arm."""
+        self.buf = b""
+        self.err = ""
+        self.last_ok = 0.0
+        self.last_ask = time.monotonic()  # restart() already turns the stream on
+        self.filt.reset()
+        self.counts = [None] * 5
+        self.sw = None
+        self.board = {}
+        if self.link.restart():
+            self.link.write(b"P\n")
+
     def poll(self):
-        try:
-            self.buf += self.ser.read(16384)
-        except serial.SerialException as e:
-            self.status.setText(f"Mất cổng serial: {e}")
-            return
+        self.buf += self.link.read()
         now = time.monotonic()
-        if now - self.last_ok > 1.0 and now - self.last_ask > 1.0:
-            self.ser.write(b"MIMIC 1\n")
+        if self.link.ser is not None and now - self.last_ok > 1.0 and now - self.last_ask > 1.0:
+            self.link.write(b"MIMIC 1\n")
             self.last_ask = now
+            if not self.board:
+                self.link.write(b"P\n")  # port came back: the big arm's angles too
         *done, self.buf = self.buf.split(b"\n")
         for raw in done:
             ln = raw.decode(errors="replace").strip()
+            if self.link.note_line(ln):
+                continue
             if explain_bus(ln):
                 self.err = explain_bus(ln)
                 self.err_t = now
@@ -336,9 +356,15 @@ class Sim(QWidget):
 
     def render(self, now):
         ok = now - self.last_ok < 0.3
-        self.status.setText("● Đang nhận số đo tay master" if ok else "● Mất tín hiệu tay master: "
-                           + (self.err if now - self.err_t < 3 else "kiểm tra dây I2C"))
-        self.status.setStyleSheet("color:#3fb950" if ok else "color:#ff7b72")
+        i2c = f"   (kiểm tra I2C: {self.link.i2c})" if self.link.i2c else ""
+        if self.link.status():
+            self.status.setText("● " + self.link.status())
+        elif ok:
+            self.status.setText("● Đang nhận số đo tay master" + i2c)
+        else:
+            self.status.setText("● Mất tín hiệu tay master: "
+                                + (self.err if now - self.err_t < 3 else "bấm \"Khởi động lại kết nối\"") + i2c)
+        self.status.setStyleSheet("color:#3fb950" if ok and not self.link.status() else "color:#ff7b72")
         if self.sw is not None:
             suck = self.sw * VOLT > 2.0
             self.sw_l.setText("Công tắc: HÚT" if suck else "Công tắc: NHẢ")
@@ -375,11 +401,7 @@ class Sim(QWidget):
         self.dial_5.update()
 
     def closeEvent(self, e):
-        try:
-            self.ser.write(b"MIMIC 0\n")
-            self.ser.close()
-        except serial.SerialException:
-            pass
+        self.link.close()
         super().closeEvent(e)
 
 
