@@ -18,14 +18,15 @@ from pathlib import Path
 from serial.tools import list_ports
 from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLayout, QFrame, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout, QWidget)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_link import Link, switch_to  # noqa: E402
-from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.master_link import Link  # noqa: E402
+from armapp.pin_finder import PinFinder  # noqa: E402
+from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map, explain_bus  # noqa: E402
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
 M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
@@ -200,14 +201,59 @@ class Sim(QWidget):
         restart = QPushButton("Khởi động lại kết nối (đọc lại từ đầu)")
         restart.setToolTip("Mở lại cổng, gỡ + quét lại bus I2C, xóa bộ lọc, đọc lại tay lớn")
         restart.clicked.connect(self.restart)
-        pins = QPushButton("Nhận diện chân…")
-        pins.clicked.connect(lambda: switch_to("master_pins.py", self.port, self))
+        pins = QPushButton("Đọc lại khớp (nhận diện chân)")
+        pins.setToolTip("Xoay lần lượt từng khớp: tìm khớp nào cắm vào đầu vào nào của ADS")
+        pins.clicked.connect(self.open_finder)
         tools_row = QHBoxLayout()
         tools_row.addWidget(restart)
         tools_row.addWidget(pins)
         self.home_l = QLabel()
         self.home_l.setStyleSheet("color:#8b949e")
         self.home_l.setWordWrap(True)
+
+        # joint finder panel (hidden until "Đọc lại khớp"): replaces the table while it runs
+        self.finder = PinFinder()
+        self.finder_box = QFrame()
+        self.finder_box.setStyleSheet("QFrame{border:1px solid #30363d;border-radius:6px}"
+                                      "QLabel{border:none}")
+        fb = QVBoxLayout(self.finder_box)
+        self.f_task = QLabel()
+        self.f_task.setFont(big)
+        self.f_task.setWordWrap(True)
+        self.f_task.setStyleSheet("color:#f0b429")
+        fb.addWidget(self.f_task)
+        fgrid = QGridLayout()
+        for c, t in enumerate(["Đầu vào ADS", "Số đo", "Điện áp", "Xoay bước này", "Là khớp"]):
+            lab = QLabel(t)
+            lab.setStyleSheet("color:#8b949e")
+            fgrid.addWidget(lab, 0, c)
+        self.f_rows = []
+        for i, n in enumerate(ADS_INPUTS):
+            labs = [QLabel(n)] + [QLabel("–") for _ in range(4)]
+            for lab in labs[1:]:
+                lab.setFont(mono)
+            for c, lab in enumerate(labs):
+                fgrid.addWidget(lab, i + 1, c)
+            self.f_rows.append(labs)
+        fb.addLayout(fgrid)
+        self.f_sum = QLabel()
+        self.f_sum.setFont(mono)
+        self.f_sum.setWordWrap(True)
+        fb.addWidget(self.f_sum)
+        fbtn = QHBoxLayout()
+        for text, fn in (("Bắt đầu lại", lambda: self.finder.start(time.monotonic())),
+                         ("Làm lại bước", lambda: self.finder.redo(time.monotonic())),
+                         ("Bỏ qua bước", lambda: self.finder.skip(time.monotonic())),
+                         ("Đóng (không lưu)", self.close_finder)):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            fbtn.addWidget(b)
+        self.f_save = QPushButton("Lưu bảng chân")
+        self.f_save.setStyleSheet("QPushButton{background:#238636}")
+        self.f_save.clicked.connect(self.save_finder)
+        fbtn.addWidget(self.f_save)
+        fb.addLayout(fbtn)
+        self.finder_box.hide()
 
         # left: drawings; right: numbers and buttons (fits a 1366x768 laptop screen)
         dials = QHBoxLayout()
@@ -219,12 +265,17 @@ class Sim(QWidget):
         right = QVBoxLayout()
         right.addWidget(self.status)
         right.addLayout(tools_row)
-        right.addLayout(grid)
-        right.addWidget(self.sw_l)
-        right.addWidget(ask)
-        right.addWidget(home)
-        right.addWidget(copy)
-        right.addWidget(self.home_l)
+        right.addWidget(self.finder_box)
+        self.normal_box = QWidget()
+        nb = QVBoxLayout(self.normal_box)
+        nb.setContentsMargins(0, 0, 0, 0)
+        nb.addLayout(grid)
+        nb.addWidget(self.sw_l)
+        nb.addWidget(ask)
+        nb.addWidget(home)
+        nb.addWidget(copy)
+        nb.addWidget(self.home_l)
+        right.addWidget(self.normal_box)
         right.addStretch()
         lay = QHBoxLayout(self)
         lay.addLayout(left, 3)
@@ -296,6 +347,54 @@ class Sim(QWidget):
                                 "Hình xanh chưa giống tay thật lúc ở home: sửa cột \"Góc home\". "
                                 "Khớp nào quay ngược chiều tay thật: tích \"Đảo\".")
 
+    # ---------- joint finder ----------
+
+    def open_finder(self):
+        self.normal_box.hide()
+        self.finder_box.show()
+        self.finder.start(time.monotonic())
+
+    def close_finder(self):
+        self.finder.step = -1
+        self.finder_box.hide()
+        self.normal_box.show()
+
+    def save_finder(self):
+        m = self.finder.final_map()
+        changed = m != self.cmap
+        s = cfg.load()
+        master = s.get("master") or {}
+        master["channel_map"] = m
+        s["master"] = master
+        cfg.save(s)
+        self.cmap = m
+        if changed:  # old home readings came from other inputs: take home again
+            self.home_counts = None
+            self.save()
+        self.filt.reset()
+        self.counts = [None] * 5
+        self.close_finder()
+        self.show_home()
+        self.home_l.setText(("Đã lưu bảng chân mới. " if changed else "Bảng chân không đổi. ")
+                            + "Giờ đặt tay master về tư thế home (gập như ảnh) rồi bấm \"Ghi chiết áp\". "
+                            + "Khớp nào quay ngược chiều tay thật: tích \"Đảo\".")
+
+    def render_finder(self, now):
+        f = self.finder
+        f.tick(now)
+        self.f_task.setText(f.msg)
+        role_of = {v: r for r, v in f.found.items()}
+        for i, labs in enumerate(self.f_rows):
+            v = f.now_v[i]
+            labs[1].setText("–" if v is None else f"{v:6d}")
+            labs[2].setText("–" if v is None else f"{v * VOLT:4.2f} V")
+            sp = f.span(i)
+            labs[3].setText(f"{sp / COUNTS_PER_DEG:4.0f}°" if f.lo[i] is not None else "–")
+            labs[3].setStyleSheet("color:#f0b429" if sp > 1500 and f.t_done is None else "")
+            labs[4].setText(role_of.get(i, ""))
+        self.f_sum.setText(f.summary(self.cmap))
+        self.f_save.setEnabled(f.finished() or bool(f.found))
+
     # ---------- serial ----------
 
     def restart(self):
@@ -335,6 +434,8 @@ class Sim(QWidget):
                     continue
                 if len(vals) < 7:
                     continue
+                if self.finder_box.isVisible():
+                    self.finder.feed(vals, now)  # raw, firmware order
                 vals = apply_map(vals, self.cmap)
                 self.last_ok = now
                 self.counts = self.filt.feed(vals[:5], now)
@@ -351,6 +452,8 @@ class Sim(QWidget):
             self.home_now = False
             self.set_home()
         self.render(now)
+        if self.finder_box.isVisible():
+            self.render_finder(now)
 
     # ---------- drawing ----------
 
