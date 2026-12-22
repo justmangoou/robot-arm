@@ -122,17 +122,15 @@ constexpr uint32_t kMasterConvUs = 1500;     // one conversion at 860 SPS takes 
 constexpr uint32_t kMasterErrorMs = 1000;    // "A ERR 0x.." at most this often per module
 
 struct MasterChannel {
-  // ADS1115 I2C address, set by its ADDR pin: GND 0x48, 3V3 0x49, SDA 0x4A, SCL 0x4B.
-  // Module #1 is 0x4A (21/12): with ADDR on GND that chip holds SDA low (damaged), on SDA it works.
-  uint8_t addr;
+  uint8_t addr;     // ADS1115 I2C address: 0x48 = ADDR to GND, 0x49 = ADDR to 3V3
   uint8_t channel;  // A0..A3
 };
 //  Order = the order of the numbers in the "A" line: J1 J2 J3 J4 J5, switch, 3V3 reference.
 constexpr MasterChannel kMasterChannels[] = {
-    {0x4A, 3},  // J1 base pot
-    {0x4A, 2},  // J2 shoulder pot
-    {0x4A, 1},  // J3 elbow pot
-    {0x4A, 0},  // J4 wrist pot
+    {0x48, 3},  // J1 base pot
+    {0x48, 2},  // J2 shoulder pot
+    {0x48, 1},  // J3 elbow pot
+    {0x48, 0},  // J4 wrist pot
     {0x49, 3},  // J5 gripper turn pot
     {0x49, 2},  // suction switch: ~3.3 V = suck, ~0 V = release
     {0x49, 1},  // 3V3 (optional, for drift correction; reads ~0 if not wired)

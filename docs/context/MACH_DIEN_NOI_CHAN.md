@@ -173,7 +173,7 @@ Tay nhỏ có 5 chiết áp, tay lớn chép góc 1:1. **Hai chốt (14/12/2026)
 | ESP32 GPIO7 | SCL của cả 2 ADS1115 |
 | ESP32 3V3 | VDD của cả 2 ADS1115 |
 | GND | GND của cả 2 ADS1115 |
-| ADS1115 #1 ADDR | **SDA** → địa chỉ **0x4A** (21/12: nối GND thì chip này kéo SDA xuống 0 V; trước đó là GND → 0x48) |
+| ADS1115 #1 ADDR | GND → địa chỉ **0x48** |
 | ADS1115 #2 ADDR | 3V3 → địa chỉ **0x49** |
 | ALRT (cả 2) | không nối |
 

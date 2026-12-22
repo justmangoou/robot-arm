@@ -13,7 +13,7 @@ ESP32-C3 SuperMini firmware for a 5-axis robot arm: an open-loop stepper base, t
 | Pump + 3/2 valve (one HW-517 PWM input) | 5 |
 | Stepper STEP | 20 |
 | Stepper DIR | 21 |
-| Master arm I2C SDA / SCL (2 x ADS1115, 0x4A and 0x49) | 6 / 7 |
+| Master arm I2C SDA / SCL (2 x ADS1115, 0x48 and 0x49) | 6 / 7 |
 
 The TMC2208 EN pin is soldered to GND (driver always on). GPIO2, 8 and 9 are left unused on purpose (strapping pins; 8 is the LED, 9 the BOOT button); GPIO4 gave no output on this board; GPIO6 and 7 are the I2C bus of the master arm. Serial runs over the USB-C port (USB CDC). All pins, limits and tuning values live in [`include/config.h`](include/config.h), which also lists what can be changed from the console without re-uploading. Wiring diagram: [`schematics/wiring.png`](schematics/wiring.png) (still shows the AS5600, which is no longer used).
 
@@ -65,8 +65,8 @@ Open `pio device monitor`, type a command and press Enter. `?` lists them all wi
 | `Z` | this base position is 0 |
 | `BSPEED [v]`, `BFIX c r`, `BSCALE [k]` | base speed / step scale |
 | `LIM n a b`, `SETHOME`, `SETREACH`, `DB` | servo setup (saved) |
-| `MIMIC 1` / `MIMIC 0` | master arm: send `A j1 j2 j3 j4 j5 sw vref` (raw ADC counts, -1 = failed) every 20 ms / stop. `A ERR 0x4A` = that module does not answer |
-| `I2C` | list the I2C addresses that answer on GPIO6/7 (should be `I2C 0x49 0x4A`) |
+| `MIMIC 1` / `MIMIC 0` | master arm: send `A j1 j2 j3 j4 j5 sw vref` (raw ADC counts, -1 = failed) every 20 ms / stop. `A ERR 0x48` = that module does not answer |
+| `I2C` | list the I2C addresses that answer on GPIO6/7 (should be `I2C 0x48 0x49`) |
 | `?` | help |
 
 Servos get no signal at power-up, so nothing moves until you command it. On its first command a joint starts from its last saved position (home if none), then ramps to the target. Servos are woken one at a time (`kServoWakeGapMs`). That first step is at full servo speed: if the joint was moved or sagged while off, it snaps back, so support the arm. Servo positions are commanded values, not measured.

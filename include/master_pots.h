@@ -10,7 +10,7 @@ class MasterPots {
   void update();  // call every loop
   void enable(bool on);
   bool enabled() const { return on_; }
-  // I2C command: list every address that answers on GPIO6/7 ("I2C 0x49 0x4A" or "I2C NONE").
+  // I2C command: list every address that answers on GPIO6/7 ("I2C 0x48 0x49" or "I2C NONE").
   // Blocks for ~30 ms (112 addresses), so it only runs when typed, never at start-up.
   void scan();
 
@@ -38,6 +38,6 @@ class MasterPots {
   uint32_t lastRecoverMs_ = 0;  // last bus recovery while MIMIC is on
   int16_t counts_[kMasterNumChannels] = {};
   bool valid_[kMasterNumChannels] = {};
-  uint32_t lastErrorMs_[2] = {};  // per module, 0x4A and 0x49
+  uint32_t lastErrorMs_[2] = {};  // per module, 0x48 and 0x49
   bool everErrored_[2] = {};
 };
