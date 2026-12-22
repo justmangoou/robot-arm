@@ -122,7 +122,9 @@ constexpr uint32_t kMasterConvUs = 1500;     // one conversion at 860 SPS takes 
 constexpr uint32_t kMasterErrorMs = 1000;    // "A ERR 0x.." at most this often per module
 
 struct MasterChannel {
-  uint8_t addr;     // ADS1115 I2C address: 0x48 = ADDR to GND, 0x49 = ADDR to 3V3
+  // ADS1115 I2C address: 0x48 = ADDR to GND (module #1), 0x49 = ADDR to 3V3 (module #2).
+  // Module #1 is also found at 0x4A (ADDR to SDA) or 0x4B (ADDR to SCL): see kMasterAltAddr.
+  uint8_t addr;
   uint8_t channel;  // A0..A3
 };
 //  Order = the order of the numbers in the "A" line: J1 J2 J3 J4 J5, switch, 3V3 reference.
@@ -136,3 +138,6 @@ constexpr MasterChannel kMasterChannels[] = {
     {0x49, 1},  // 3V3 (optional, for drift correction; reads ~0 if not wired)
 };
 constexpr int kMasterNumChannels = sizeof(kMasterChannels) / sizeof(kMasterChannels[0]);
+// Where module #1 (written 0x48 above) is looked for when 0x48 does not answer. Its ADDR pin should
+// be on GND, but on Vinh's module that holds SDA low (21/12), so it may be wired to SDA instead.
+constexpr uint8_t kMasterAltAddr[] = {0x48, 0x4A, 0x4B};

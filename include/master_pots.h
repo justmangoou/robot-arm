@@ -25,6 +25,8 @@ class MasterPots {
   bool pointAtResult(uint8_t addr);
   bool readResult(uint8_t addr, int16_t &value);
   void fail(uint8_t addr);
+  uint8_t addrOf(const MasterChannel &ch) const { return ch.addr == 0x48 ? addr1_ : ch.addr; }
+  void findModule1();
   void nextChannel();
   void report();
 
@@ -40,4 +42,6 @@ class MasterPots {
   bool valid_[kMasterNumChannels] = {};
   uint32_t lastErrorMs_[2] = {};  // per module, 0x48 and 0x49
   bool everErrored_[2] = {};
+  uint8_t addr1_ = 0x48;          // where module #1 answers (kMasterAltAddr)
+  uint32_t lastFindMs_ = 0;
 };

@@ -8,7 +8,31 @@ static constexpr uint8_t kRegConfig = 0x01;
 static constexpr uint16_t kCfgBase = 0x8000 | 0x0200 | 0x0100 | 0x00E0 | 0x0003;
 
 static int moduleIndex(uint8_t addr) {
-  return addr == 0x48 ? 0 : 1;
+  return addr == 0x49 ? 1 : 0;
+}
+
+static bool answers(uint8_t addr) {
+  Wire.beginTransmission(addr);
+  return Wire.endTransmission() == 0;
+}
+
+// Module #1 did not answer where it was: look for it at each address its ADDR pin can give.
+// Address-only transactions, ~30 us each; at most once per kMasterErrorMs.
+void MasterPots::findModule1() {
+  uint32_t now = millis();
+  if (now - lastFindMs_ < kMasterErrorMs) {
+    return;
+  }
+  lastFindMs_ = now;
+  for (uint8_t a : kMasterAltAddr) {
+    if (answers(a)) {
+      if (a != addr1_) {
+        addr1_ = a;
+        Serial.printf("A ADDR1 0x%02X\r\n", a);
+      }
+      return;
+    }
+  }
 }
 
 void MasterPots::setup() {
@@ -106,12 +130,16 @@ void MasterPots::scan() {
     }
   }
   Serial.print(found ? "\r\n" : " NONE\r\n");
+  lastFindMs_ = millis() - kMasterErrorMs;
+  findModule1();
   step_ = Step::kStart;  // a reading in progress was interrupted: start that channel again
 }
 
 void MasterPots::enable(bool on) {
   if (on) {
     startWire();
+    lastFindMs_ = millis() - kMasterErrorMs;
+    findModule1();
   }
   on_ = on;
   step_ = Step::kStart;
@@ -149,7 +177,7 @@ void MasterPots::update() {
         startUs_ = micros();
         step_ = Step::kWait;
       } else {
-        fail(ch.addr);
+        fail(addrOf(ch));
       }
       break;
 
@@ -160,22 +188,22 @@ void MasterPots::update() {
       break;
 
     case Step::kPoint:
-      if (pointAtResult(ch.addr)) {
+      if (pointAtResult(addrOf(ch))) {
         step_ = Step::kRead;
       } else {
-        fail(ch.addr);
+        fail(addrOf(ch));
       }
       break;
 
     case Step::kRead: {
       int16_t value;
-      if (readResult(ch.addr, value)) {
+      if (readResult(addrOf(ch), value)) {
         counts_[index_] = value;
         valid_[index_] = true;
         lastGoodMs_ = millis();
         nextChannel();
       } else {
-        fail(ch.addr);
+        fail(addrOf(ch));
       }
       break;
     }
@@ -192,7 +220,7 @@ void MasterPots::update() {
 
 bool MasterPots::startConversion(const MasterChannel &ch) {
   uint16_t cfg = kCfgBase | (uint16_t)((4 + ch.channel) << 12);
-  Wire.beginTransmission(ch.addr);
+  Wire.beginTransmission(addrOf(ch));
   Wire.write(kRegConfig);
   Wire.write((uint8_t)(cfg >> 8));
   Wire.write((uint8_t)(cfg & 0xFF));
@@ -225,6 +253,9 @@ void MasterPots::fail(uint8_t addr) {
     everErrored_[m] = true;
     lastErrorMs_[m] = now;
     Serial.printf("A ERR 0x%02X\r\n", addr);
+  }
+  if (m == 0) {
+    findModule1();
   }
   nextChannel();
 }
