@@ -31,6 +31,10 @@ from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
 M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
+# Home pose = every arm joint against its hard stop (HANDOFF 15/12: master stops J2 -120/+68,
+# J3 +-107, J4 -27, CAD sign). In tilts (+ = leaning forward): shoulder leans back 68, elbow folds
+# forward 107, wrist 27 -> the "Z" pose in Vinh's photo (22/12). Easy to find again by hand.
+STOP_HOME_TILTS = (-68.0, 107.0, 27.0)
 JOINTS = ["J1 đế", "J2 vai", "J3 khuỷu", "J4 cổ tay", "J5 xoay"]
 SERVO = ["base", "shoulder", "elbow", "wrist", "gripper"]
 RE_SERVO = re.compile(r"^S(\d) +(\S+) +(-?[\d.]+)( off)?\s+\(GPIO\d+, (-?[\d.]+) to (-?[\d.]+)\)")
@@ -68,6 +72,7 @@ class SideView(QWidget):
         self.setMinimumSize(420, 280)
         self.big = None     # big arm tilts (a1, a2, a3), now
         self.master = None  # master tilts, drawn x2 over the big arm
+        self.home = None    # master home tilts, drawn dashed so the hand can match it
         self.colors = {}    # "J2".."J4" -> colour of that joint's state
 
     def paintEvent(self, _):
@@ -81,11 +86,12 @@ class SideView(QWidget):
         p.setPen(QPen(QColor("#30363d"), 1))
         p.drawLine(pt(-280, 0), pt(280, 0))
         p.setPen(QColor("#8b949e"))
-        p.drawText(10, 20, "Nhìn ngang. Xám = tay lớn sẽ tới (góc khớp 1:1). Xanh = tay master (vẽ ×2).")
+        p.drawText(10, 20, "Nhìn ngang. Xám = tay lớn sẽ tới (góc khớp 1:1). Xanh = tay master (vẽ ×2). "
+                           "Nét đứt = tư thế home.")
 
-        def arm(q, lengths, color, width):
+        def arm(q, lengths, color, width, style=Qt.SolidLine):
             pts = [pt(*xy) for xy in chain_len(q, *lengths)]
-            p.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setPen(QPen(QColor(color), width, style, Qt.RoundCap, Qt.RoundJoin))
             for a, b in zip(pts, pts[1:]):
                 p.drawLine(a, b)
             p.setBrush(QColor(color))
@@ -95,6 +101,8 @@ class SideView(QWidget):
 
         if self.big is not None:
             arm(self.big, (k.H, k.L1, k.L2, k.L4), "#6e7681", 14)
+        if self.home is not None:
+            arm(self.home, (k.H, 2 * M_L1, 2 * M_L2, 2 * M_L4), "#d29922", 3, Qt.DashLine)
         if self.master is not None:
             arm(self.master, (k.H, 2 * M_L1, 2 * M_L2, 2 * M_L4), "#5fa8ff", 5)
             f = QFont()
@@ -282,6 +290,10 @@ class Sim(QWidget):
         home.clicked.connect(self.set_home)
         copy = QPushButton("Góc home = góc tay lớn hiện tại")
         copy.clicked.connect(self.copy_big)
+        stops = QPushButton("Góc home = tư thế chạm chặn (vai ngả sau hết, khuỷu gập hết, cổ tay chạm chặn)")
+        stops.setToolTip("Vai −68°, khuỷu +107°, cổ tay +27° (góc nghiêng). Đặt tay master vào đúng tư thế này "
+                         "rồi bấm \"Ghi chiết áp\".")
+        stops.clicked.connect(self.home_at_stops)
         ask = QPushButton("Đọc lại tay lớn (P)")
         ask.clicked.connect(lambda: self.link.write(b"P\n"))
         restart = QPushButton("Khởi động lại kết nối (đọc lại từ đầu)")
@@ -364,6 +376,7 @@ class Sim(QWidget):
         nb.addWidget(self.sw_l)
         nb.addWidget(ask)
         nb.addWidget(home)
+        nb.addWidget(stops)
         nb.addWidget(copy)
         nb.addWidget(self.home_l)
         right.addWidget(self.normal_box)
@@ -407,6 +420,10 @@ class Sim(QWidget):
             return
         for spin, v in zip(self.home_spin, big):
             spin.setValue(round(v, 1))
+
+    def home_at_stops(self):
+        for i, v in enumerate(STOP_HOME_TILTS, start=1):
+            self.home_spin[i].setValue(v)
 
     def set_home_deg(self, i, v):
         if self.home_deg is None:
@@ -591,6 +608,7 @@ class Sim(QWidget):
             self.sw_l.setStyleSheet("color:#ffa657" if suck else "color:#3fb950")
         big = self.big_now()
         self.side.big = big[1:4] if big else None
+        self.side.home = [s.value() for s in self.home_spin[1:4]]
         self.dial_b.big = big[0] if big else None
         self.dial_5.big = (big[4] - 90) if big else None
         if self.home_counts is None or any(c is None for c in self.counts):
