@@ -2,10 +2,12 @@
 #include <Wire.h>
 
 // ADS1115 registers and the config word for one single-shot reading (datasheet table 8):
-// OS = start, MUX = AINx vs GND, PGA = +-4.096 V (3.3 V fits), single-shot, 860 SPS, no comparator.
+// OS = start, MUX = AINx vs GND, PGA = +-4.096 V (3.3 V fits), single-shot, 475 SPS, no comparator.
+// 475 SPS instead of 860: the ADC averages over a longer time, so less noise (22/12); 7 channels
+// still fit in one 20 ms report.
 static constexpr uint8_t kRegResult = 0x00;
 static constexpr uint8_t kRegConfig = 0x01;
-static constexpr uint16_t kCfgBase = 0x8000 | 0x0200 | 0x0100 | 0x00E0 | 0x0003;
+static constexpr uint16_t kCfgBase = 0x8000 | 0x0200 | 0x0100 | 0x00C0 | 0x0003;
 
 static int moduleIndex(uint8_t addr) {
   return addr == 0x49 ? 1 : 0;

@@ -358,6 +358,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-22 — coder — Firmware tay master: ADS1115 đo 475 SPS thay 860 (`kCfgBase` DR=110, `kMasterConvUs` 2400) để giảm nhiễu; vẫn 50 dòng `A`/s (đo: 299 dòng/6 s). **Đã nạp** (`robot_arm_local`). Đứng yên 6 s: J1 3,30 V (đế đang ở đầu hành trình) rung 10 số đo; các kênh hở rung 54–65 số đo (trước 78–273). Vinh: 5 tụ 104 đã hàn theo mạch 2
 - 2026-12-22 — coder — Module #1 lại trả lời ở 0x4A (Vinh đã hàn tụ, mới nối đế J1 ở A3 + công tắc). Firmware: module #1 (viết 0x48 trong `kMasterChannels`) **tự tìm ở 0x48 / 0x4A / 0x4B** (`kMasterAltAddr`, `MasterPots::findModule1`, báo `A ADDR1 0x4A`), tìm lại khi lỗi, tối đa 1 lần/s. **Đã nạp** (env `robot_arm_local`: env `robot_arm` lỗi vì gói Arduino 4.0.0 có đường dẫn > 260 ký tự, Windows chưa bật LongPaths). Board: `I2C 0x49 0x4A`, `A ADDR1 0x4A`, dòng `A` có số; J1 lúc đo ≈ 0 V
 - 2026-12-22 — coder — Vinh cắm lại: board báo `SDA ok, SCL ok → I2C 0x48 0x49`, dòng `A` đọc đủ 7 kênh. **Hoàn tác việc chuyển 0x4A** (29de351, chưa từng nạp): giữ 0x48/0x49 như cũ. Bắt đầu test chiết áp từ J1 bằng `master_pottest.py`
 - 2026-12-21 — coder — Vinh: bước 3 đạt, bước 4 mất. Board đo `SDA open, SCL open` = module 0x48 mất nguồn (điện trở kéo lên của module nối VDD). `master_i2ccheck`: bước 4 cả hai hở → HỎNG "module mất nguồn, đo VDD–GND"

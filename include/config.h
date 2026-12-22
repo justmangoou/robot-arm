@@ -118,7 +118,7 @@ constexpr uint8_t MASTER_SCL_PIN = 7;
 constexpr uint32_t kMasterI2cHz = 400000;
 constexpr uint16_t kMasterI2cTimeoutMs = 3;  // a stuck bus must not hold up the stepper
 constexpr uint32_t kMasterReportMs = 20;     // 50 lines per second
-constexpr uint32_t kMasterConvUs = 1500;     // one conversion at 860 SPS takes ~1.2 ms
+constexpr uint32_t kMasterConvUs = 2400;     // one conversion at 475 SPS takes ~2.1 ms (+10 % clock)
 constexpr uint32_t kMasterErrorMs = 1000;    // "A ERR 0x.." at most this often per module
 
 struct MasterChannel {
