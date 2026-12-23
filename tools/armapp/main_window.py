@@ -21,6 +21,7 @@ from . import kinematics as k
 from . import settings as cfg
 from . import theme
 from .link import Link
+from .master_mode import JOINTS as MASTER_JOINTS, NAMES as MASTER_NAMES, MasterMode
 from .views import SideView, TopView
 
 SEND_INTERVAL = 0.080   # s: while dragging, at most one command this often
@@ -64,6 +65,21 @@ PAD_TRIM_REPEAT = 0.3   # s: held this long, the tool keeps turning at PAD_TRIM_
 # The board's servo limits (include/config.h, kServoCfg): max speed deg/s, acceleration deg/s^2
 SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0), "gripper": (90.0, 150.0)}  # = config.h
 SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leaving room to correct
+# Master arm mode (tools/armapp/master_mode.py, HANDOFF task 5)
+MASTER = {
+    "lost_s": 0.3,          # s without a valid "A" line (or an "A ERR"): stop where it is
+    "start_wait_s": 1.0,    # s to wait for the first "A" line after MIMIC 1
+    "settle_s": 0.3,        # s of readings before the start pose is judged (filter settled)
+    "home_tol": 10.0,       # deg: every master joint this close to its home pose to start
+    "approach": 20.0,       # deg/s: slow first move to the master's pose (all joints arrive together)
+    "arrive": 0.5,          # deg: approach done when every joint is this close
+    "vel": 0.8,             # share of SERVO_LIMITS speed/acceleration used while following
+    "base_vel": 0.8,        # share of the base speed (BSPEED) used while following
+    "base_acc": 240.0,      # deg/s^2: base acceleration the app plans with
+    "base_send": PAD_BASE_SEND,  # s: base targets at most this often
+    "base_lead": PAD_BASE_LEAD,  # s: base target this far ahead of the planned position
+    "switch_s": 0.05,       # s: switch must stay in its new position this long (debounce)
+}
 
 RE = {
     "help": re.compile(r"^S(\d) <deg>\s+(\S+) (-?[\d.]+) to (-?[\d.]+)"),
@@ -329,6 +345,9 @@ class MainWindow(QMainWindow):
         self.arm_vel = None
         self.pad_t = time.monotonic()
         self.needs_port: list[QWidget] = []
+        self.master = MasterMode(self, MASTER, SERVO_LIMITS, CARRY_ARM, CARRY_BASE)
+        self.master_t = time.monotonic()
+        self.master_ui_t = 0.0
 
         self._build()
         self.setStyleSheet(theme.stylesheet())
@@ -339,6 +358,9 @@ class MainWindow(QMainWindow):
         self.pad_timer = QTimer(self, interval=int(1000 / PAD_HZ), timeout=self._pad_tick)
         self.pad_timer.setTimerType(Qt.PreciseTimer)
         self.pad_timer.start()
+        self.master_timer = QTimer(self, interval=20, timeout=self._master_tick)
+        self.master_timer.setTimerType(Qt.PreciseTimer)
+        self.master_timer.start()
         self.set_connected("", "Đang tìm board…")
         self.link = None
         if use_link:
@@ -364,7 +386,13 @@ class MainWindow(QMainWindow):
         self.pad_label.setMinimumWidth(170)  # text turns bold when connected
         self.status.setMinimumWidth(160)
         self.status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.mode_btn = self._np(button("Chuyển sang TAY MASTER", tip="Tay máy chép theo tay master 1:1. "
+                                        "Bấm lại (hoặc View / DỪNG) để về tay cầm Xbox."))
+        self.mode_btn.setMinimumWidth(230)
+        self.mode_btn.clicked.connect(self.toggle_master)
         root.addWidget(hrow(label("Điều khiển tay máy", "h1"), stretch=False))
+        root.itemAt(0).widget().layout().addSpacing(16)
+        root.itemAt(0).widget().layout().addWidget(self.mode_btn)
         root.itemAt(0).widget().layout().addStretch(1)
         root.itemAt(0).widget().layout().addWidget(self.pad_label)
         root.itemAt(0).widget().layout().addSpacing(16)
@@ -390,6 +418,7 @@ class MainWindow(QMainWindow):
         left.addWidget(self._sim_card())
         left.addWidget(self._nema_card())
         left.addStretch(1)
+        right.addWidget(self._master_card())
         right.addWidget(self._joints_card())
         self.auto = AutoPick(self)
         right.addWidget(self.auto.card())
@@ -789,6 +818,100 @@ class MainWindow(QMainWindow):
             c.add(label("Không tải được XInput trên máy này.", "bad"))
         return c
 
+    def _master_card(self):
+        c = Card("Tay master", "đặt home trước trong master_sim.py (Ghi chiết áp)")
+        self.master_light = label("● tay cầm Xbox", "status")
+        self.master_light.setStyleSheet("font-weight:700")
+        self.master_start = self._np(button("Bắt đầu bắt chước"))
+        self.master_start.clicked.connect(self.master.start)
+        self.master_stop = self._np(button("Dừng bắt chước"))
+        self.master_stop.clicked.connect(lambda: self.master.stop())
+        self.master_home = self._np(button("Ghi chiết áp (tay master đang ở home)",
+                                           tip="Tay master đang ở tư thế home (vai/khuỷu/cổ tay chạm chặn, "
+                                               "đế ở vạch dấu): ghi số chiết áp lúc này làm home."))
+        self.master_home.clicked.connect(lambda: self._master_msg(self.master.record_home()))
+        c.add(hrow(self.master_light, self.master_start, self.master_stop))
+        self.master_msg = label("", "note", wrap=True)
+        c.add(self.master_msg)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(2)
+        for col, t in enumerate(["Khớp", "Chiết áp", "Lệch home", "Đích tay lớn"]):
+            grid.addWidget(label(t, "note"), 0, col)
+        self.master_rows = []
+        for r, name in enumerate(MASTER_NAMES):
+            labs = [label(name)] + [label("–") for _ in range(3)]
+            for col, lab in enumerate(labs):
+                grid.addWidget(lab, r + 1, col)
+            self.master_rows.append(labs)
+        self.master_sw = label("Công tắc: –")
+        grid.addWidget(self.master_sw, len(MASTER_NAMES) + 1, 0, 1, 4)
+        gw = QWidget()
+        gw.setLayout(grid)
+        c.add(gw)
+        c.add(self.master_home)
+        self.master_card = c
+        c.setVisible(False)
+        return c
+
+    def _master_msg(self, text):
+        self.master.set_msg(text, text.startswith("Chưa") or text.startswith("Dừng"))
+        self._master_ui()
+
+    def toggle_master(self):
+        if self.master.on:
+            self.master.exit()
+            self.ik("Đã về tay cầm Xbox")
+        else:
+            if hasattr(self, "auto"):
+                self.auto.abort()
+            self.stop_lift()
+            self._pad_finish()
+            self.master.enter()
+        self._master_ui()
+
+    def _master_tick(self):
+        now = time.monotonic()
+        dt = min(0.05, now - self.master_t)
+        self.master_t = now
+        self.master.tick(now, dt)
+        if now - self.master_ui_t >= 0.1:
+            self.master_ui_t = now
+            self._master_ui()
+
+    def _master_ui(self):
+        m = self.master
+        on = m.on
+        if self.master_card.isVisible() != on:
+            self.master_card.setVisible(on)
+        self.mode_btn.setText("Về TAY CẦM XBOX" if on else "Chuyển sang TAY MASTER")
+        if not on:
+            return
+        light = {"idle": ("● chưa bám", "status"), "waiting": ("● đang chờ số đo", "status"),
+                 "approach": ("● đang đi tới", "good"), "follow": ("● ĐANG BÁM", "good"),
+                 "lost": ("● MẤT TÍN HIỆU", "bad")}[m.state]
+        self.master_light.setText(light[0])
+        set_obj(self.master_light, light[1])
+        self.master_light.setStyleSheet("font-weight:700" + (";color:#d29922" if m.state == "approach" else ""))
+        self.master_start.setEnabled(self.connected and not m.moving and m.state != "waiting")
+        self.master_stop.setEnabled(m.moving)
+        self.master_msg.setText(m.msg)
+        set_obj(self.master_msg, "bad" if m.bad else "note")
+        for i, labs in enumerate(self.master_rows):
+            c = m.counts[i]
+            labs[1].setText("–" if c is None else f"{c:6.0f}")
+            labs[2].setText("–" if m.turned is None else f"{m.turned[i]:+6.1f}°")
+            n = MASTER_JOINTS[i]
+            labs[3].setText(f"{m.target[n]:6.1f}°" if n in m.target else "–")
+        v = m.switch_volts()
+        self.master_sw.setText("Công tắc: –" if v is None else
+                               f"Công tắc: {'HÚT' if v > 2.0 else 'NHẢ' if v < 1.0 else 'lưng chừng'} ({v:.2f} V)")
+        if m.moving:  # sliders and drawing follow the planned pose
+            for n in MASTER_JOINTS:
+                if n in m.c and n in self.joints:
+                    self.show_preview(self.joints[n], round(m.c[n], 1), redraw=False)
+            self.draw()
+
     def _log_card(self):
         c = Card("Nhật ký")
         self.log_box = QPlainTextEdit()
@@ -854,6 +977,9 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(300, self._hello)
         if not on:
             self.stop_lift()
+            if self.master.on:  # the board restarts when the port comes back: start again by hand
+                self.master.exit(send=False)
+                self._master_ui()
         self.connected = on
 
     def _hello(self):
@@ -864,6 +990,11 @@ class MainWindow(QMainWindow):
 
     def on_line(self, line: str):
         line = line.strip()
+        if line.startswith("A "):  # master arm readings, 50 per second: not into the log
+            if line.startswith("A ERR") or line.startswith("A ADDR"):
+                self.log(line)
+            self.master.feed(line)
+            return
         base = self.joints.get("base")
         quiet = (((self.drag_mode or self.pad_arm) and RE["group"].match(line))
                  or (base is not None and base.dragging and line.startswith("base -> ")))
@@ -1605,6 +1736,9 @@ class MainWindow(QMainWindow):
         self._set("default_reach", v)
 
     def stop_all(self):
+        if self.master.on:
+            self.master.exit()
+            self._master_ui()
         if hasattr(self, "auto"):
             self.auto.abort()
         self.stop_lift()
@@ -1932,6 +2066,11 @@ class MainWindow(QMainWindow):
                 self._pad_finish(send_final=False)
                 self.send("X")  # pad lost mid-move: stop where we are
                 self.ik("Mất tay cầm: đã dừng tay máy", True)
+        if self.master.on:  # master mode: the pad only keeps its View = STOP button
+            if st.connected and "back" in st.pressed:
+                self.stop_all()
+                self.ik("Tay cầm: DỪNG (đã tắt tay master)")
+            return
         if not st.connected or not self.pad_on.isChecked() or not self.connected:
             if self.pad_arm or self.pad_base or self.pad_j5 is not None:
                 self._pad_finish()
@@ -2381,6 +2520,8 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e):
         cfg.save(self.s)
         if self.link is not None:
+            if self.master.on:
+                self.master.exit()
             if self.pad_arm or self.pad_base or self.pad_j5 is not None:
                 self.send("X")
             self.link.close()

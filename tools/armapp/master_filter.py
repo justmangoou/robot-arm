@@ -92,6 +92,21 @@ def apply_map(vals: list[int], cmap: list[int]) -> list[int]:
     return [vals[i] for i in cmap]
 
 
+# ---------- pots -> joint angles ----------
+# Home calibration (settings.json "master", taken in tools/master_sim.py): with the master in its
+# home pose, its pots read home_counts and it stands for the angles home_deg =
+# [base deg, shoulder/elbow/wrist tilts, J5 servo deg]. Each joint then = home + sign * turn.
+VOLT = 4.096 / 32768      # volts per count (ADS1115, +-4.096 V range)
+SWITCH_ON_V = 2.0         # switch above this = suck
+SWITCH_OFF_V = 1.0        # below this = release; in between: keep the last state
+
+
+def master_deg(counts, home_counts, home_deg, sign) -> tuple[list[float], list[float]]:
+    """Filtered counts J1..J5 -> (angles like home_deg, turn since home in deg per joint)."""
+    turned = [sign[i] * (counts[i] - home_counts[i]) / COUNTS_PER_DEG for i in range(5)]
+    return [home_deg[i] + turned[i] for i in range(5)], turned
+
+
 def explain_bus(line: str) -> str | None:
     """Board message about the master's I2C bus -> what it means, in Vietnamese; None if not one."""
     if not line.startswith("I2C bus STILL STUCK"):

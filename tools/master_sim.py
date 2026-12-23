@@ -27,7 +27,8 @@ from armapp import settings as cfg  # noqa: E402
 from armapp.master_link import Link, switch_to  # noqa: E402
 from armapp.pin_finder import PinFinder  # noqa: E402
 from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
-from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.master_filter import (COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map,  # noqa: E402
+                                  explain_bus, master_deg)
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
 M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
@@ -618,8 +619,7 @@ class Sim(QWidget):
             self.side.master = None
             self.dial_b.master = self.dial_5.master = None
         else:
-            turned = [self.sign[i] * (self.counts[i] - self.home_counts[i]) / COUNTS_PER_DEG for i in range(5)]
-            mdeg = [self.home_deg[i] + turned[i] for i in range(5)]
+            mdeg, turned = master_deg(self.counts, self.home_counts, self.home_deg, self.sign)
             servo_arm = self.cal.servos(mdeg[1:4])
             cmd = [mdeg[0], *servo_arm, mdeg[4]]
             for i, labs in enumerate(self.rows):
