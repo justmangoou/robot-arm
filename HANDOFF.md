@@ -346,7 +346,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 **Công tắc hút:** mức > ~2,0 V = hút (U1), < ~1,0 V = nhả (U0), ở giữa thì giữ trạng thái cũ; chống dội 50 ms; chỉ gửi lệnh khi trạng thái đổi. **Lúc bấm "Bắt đầu" mà công tắc đang ở HÚT: không chạy, báo "Gạt công tắc về NHẢ trước".** Nếu `vref` có số hợp lý (> ~3,0 V) thì chia mọi kênh chiết áp cho `vref` trước khi đổi sang góc (bù trôi 3V3); không có thì bỏ qua.
 
-**Mất tín hiệu / lỗi** (không có dòng `A` hợp lệ quá 300 ms, hoặc `A ERR`): ngừng gửi lệnh chuyển động (tay đứng yên tại chỗ), **giữ nguyên trạng thái hút**, đèn đỏ. Muốn chạy lại phải bấm "Bắt đầu" (đi lại bước 1–4).
+**Mất tín hiệu / lỗi** (không có dòng `A` hợp lệ quá 300 ms, hoặc `A ERR`): ngừng gửi lệnh chuyển động (tay đứng yên tại chỗ), **tắt hút (`U0`)** (Vinh đổi 23/12; trước đây giữ hút), đèn đỏ. Muốn chạy lại phải bấm "Bắt đầu" (đi lại bước 1–4).
 
 **Dừng:** "Dừng bắt chước", nút DỪNG trong app, hoặc nút View tay cầm đều tắt chế độ master (`MIMIC 0`), tay đứng yên, giữ hút. Khi chế độ master bật, các cần/nút di chuyển của tay cầm bị bỏ qua (chỉ View còn tác dụng); tắt master thì tay cầm hoạt động như cũ, không đổi gì.
 
