@@ -358,6 +358,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-23 — coder — Vinh: **bật lại đế J1 tay master** (`MASTER["j1"] = True`) để thử bước 0 tìm nguồn nhiễu đế (rút các khớp khác, so có / không 12 V). J5 vẫn tắt. Chưa thử trên tay thật
+
 - 2026-12-23 — coder — Vinh: **mất tín hiệu / mất điện thì tắt hút**. Chế độ master: không có dòng `A` 0,3 s, kênh `-1` (tay master mất điện / rút cáp) hoặc `A ERR` → gửi `U0` một lần (nếu đang hút), ở mọi trạng thái (chờ, bám, đứng); đang bám thì vẫn dừng tay (`X`) như trước. Chế độ tay cầm: mất tay cầm khi đang hút → `U0` (chế độ master thì công tắc tay master giữ quyền hút). Mất cổng COM: app không gửi được; board khởi động lại khi cắm lại nên bơm tắt. Thử offscreen: ngừng dòng → 1 lần `U0`; `-1` → `U0`; không hút → không gửi; mất tay cầm → `U0`; test cũ đạt. Chưa thử trên tay thật
 
 - 2026-12-23 — coder — Vinh: **tay cầm Xbox chạy cùng tay master, một trang**. Nút đầu trang "Bật / Tắt TAY MASTER": khung tay master (đèn, Bắt đầu/Dừng, công tắc, mô phỏng) hiện ở đầu cùng trang, các thẻ tay cầm / thanh trượt vẫn ở dưới (bỏ QStackedWidget). Khi master bật, tay cầm chỉ lái cái master không lái: cần phải = đế, LB/RB = J5 (mỗi cái chỉ khi `MASTER["j1"]`/`["j5"]` tắt), A/B = hút/nhả, LT = chậm, View = DỪNG (tắt master). Cần trái, Y/X, RT, D-pad, Menu bị bỏ qua (không giành vai/khuỷu/cổ tay với master). Thử offscreen: cần phải → `B`, nhả → `BX`, RB → `JS * * * d:v`, cần trái/RT/Y → 0 lệnh, View → `MIMIC 0`, `X`; test cũ đạt. Chưa thử trên tay thật

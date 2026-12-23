@@ -79,7 +79,7 @@ MASTER = {
     "base_send": PAD_BASE_SEND,  # s: base targets at most this often
     "base_lead": PAD_BASE_LEAD,  # s: base target this far ahead of the planned position
     "switch_s": 0.05,       # s: switch must stay in its new position this long (debounce)
-    "j1": False,            # use the master's base pot (False: too noisy for now, Vinh 23/12; big arm base stays put)
+    "j1": True,             # use the master's base pot (back on 23/12 for Vinh's base noise test; False = big arm base stays put)
     "j5": False,            # use the master's J5 pot (False: too noisy, Vinh 23/12; big arm J5 stays put)
     # Noise gate (master_filter.NoiseGate): a noisy pot stops the whole arm (it brakes within its
     # limits and stands still) until that pot has been clean for noise_settle_s, then it goes on.
