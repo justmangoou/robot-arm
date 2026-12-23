@@ -125,17 +125,28 @@ struct MasterChannel {
   // ADS1115 I2C address: 0x48 = ADDR to GND (module #1), 0x49 = ADDR to 3V3 (module #2).
   // Module #1 is also found at 0x4A (ADDR to SDA) or 0x4B (ADDR to SCL): see kMasterAltAddr.
   uint8_t addr;
-  uint8_t channel;  // A0..A3
+  // ADS1115 input multiplexer (datasheet, config register MUX bits):
+  //   4..7 = A0..A3 against the module's GND (kSingle(n) below)
+  //   0 = A0 - A1, 1 = A0 - A3, 2 = A1 - A3, 3 = A2 - A3 (differential)
+  uint8_t mux;
 };
+constexpr uint8_t kSingle(uint8_t ain) { return 4 + ain; }
+constexpr uint8_t kDiffA0A1 = 0;
+constexpr uint8_t kDiffA1A3 = 2;
 //  Order = the order of the numbers in the "A" line: J1 J2 J3 J4 J5, switch, 3V3 reference.
+//  Base pot, measured differentially (23/12: the shared GND made it noisy): its wiper on 0x49 A0,
+//  plus two sense wires soldered at the pot itself, its GND pin -> 0x49 A1 and its 3V3 pin -> 0x49 A3
+//  (no current flows in them, so no drop). J1 = wiper - pot GND; the last number = pot GND - pot 3V3
+//  (about -3.3 V); the app takes J1 / -(last) so neither GND noise nor 3V3 drift moves the base.
+//  J5's pot is no longer used (noisy): its number is the pot's 3V3 against the module GND, for checks.
 constexpr MasterChannel kMasterChannels[] = {
-    {0x48, 3},  // J1 base pot
-    {0x48, 2},  // J2 shoulder pot
-    {0x48, 1},  // J3 elbow pot
-    {0x48, 0},  // J4 wrist pot
-    {0x49, 3},  // J5 gripper turn pot
-    {0x49, 2},  // suction switch: ~3.3 V = suck, ~0 V = release
-    {0x49, 1},  // 3V3 (optional, for drift correction; reads ~0 if not wired)
+    {0x49, kDiffA0A1},  // J1 base pot: wiper - GND at the pot
+    {0x48, kSingle(2)},  // J2 shoulder pot
+    {0x48, kSingle(1)},  // J3 elbow pot
+    {0x48, kSingle(0)},  // J4 wrist pot
+    {0x49, kSingle(3)},  // (J5 unused) base pot's 3V3 sense against the module GND
+    {0x49, kSingle(2)},  // suction switch: ~3.3 V = suck, ~0 V = release
+    {0x49, kDiffA1A3},  // base pot span: GND - 3V3 at the pot (~ -26400 counts)
 };
 constexpr int kMasterNumChannels = sizeof(kMasterChannels) / sizeof(kMasterChannels[0]);
 // Where module #1 (written 0x48 above) is looked for when 0x48 does not answer. Its ADDR pin should

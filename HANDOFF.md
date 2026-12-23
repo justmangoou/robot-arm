@@ -358,6 +358,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-23 — coder — **Đế J1 đo vi sai + tỉ lệ** (Vinh chọn cách 2; GND chung làm đế nhiễu). Firmware: `MasterChannel.mux` (mã MUX ADS1115) thay `channel`; J1 = 0x49 A0 − A1 (chân giữa − GND tại chiết áp, kẹp ≥ 0), số cuối dòng `A` (trước là vref) = 0x49 A1 − A3 (GND − 3V3 tại chiết áp, ≈ −26 400), số J5 = 0x49 A3 đơn (J5 đã bỏ). App/sim/monitor: `master_filter.BaseRatio` J1 := J1 × 26 400 / span (span làm mượt 0,5 s; span ngoài 20 000–30 000 = chưa hàn dây đo → để nguyên). **Đã nạp** (`robot_arm_local`), dòng `A` chạy 50/s; J1 chưa có số thật vì Vinh chưa hàn lại. Sơ đồ chân sửa ở `docs/context/MACH_DIEN_NOI_CHAN.md` 6.2. Sau khi hàn: ghi lại home J1
+
 - 2026-12-23 — coder — Lọc mạnh hơn **riêng đế J1** (Vinh đã lọc trên mạch, đế vẫn rung): `master_filter` `BASE_MEDIAN` 9 / `BASE_SMOOTH_S` 0,3 s / `BASE_HOLD_DEG` 2° (khớp khác giữ 5 / 0,08 s / 0,5°); áp cho app, sim, monitor. Đo 15 s đứng yên: thô 2,8° max−min, trung bình từng giây trôi ~1,6° (trôi chậm → chỉ vùng giữ chặn được); lọc cũ đổi đầu ra 71 lần/14 s, lọc mới 0 lần. Đổi giá: đế trễ ~0,5 s (bước 20°: 4,6° sau 0,2 s, 14,5° sau 0,6 s), đảo chiều trễ ≤ 2°. Thử bằng bản ghi thật + 28/28 test giả
 
 - 2026-12-23 — coder — Vinh: **bỏ J5 tay master** (chiết áp J5 gắn vào là nhiễu, kéo cả J4). `MASTER["j5"] = False` (đầu `main_window.py`): chế độ master không lái J5 (gửi `JS a b c`, J5 tay lớn giữ nguyên), không xét J5 khi kiểm tra home lúc Bắt đầu; mô phỏng ghi J5 "KHÔNG DÙNG", không vẽ kim J5 master. Bật lại: đổi thành `True`. Thử offscreen: 28/28 đạt (thêm: J5 nhiễu ngẫu nhiên → không gửi lệnh nào). Chưa thử trên tay thật

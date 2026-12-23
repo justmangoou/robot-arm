@@ -78,6 +78,39 @@ class MasterFilter:
         return [f.feed(c, t) for f, c in zip(self.ch, counts)]
 
 
+# ---------- base pot, ratiometric (firmware: J1 = wiper - pot GND, vref = pot GND - pot 3V3) ----------
+SPAN_OK = (20000, 30000)  # counts: -vref in this band = the sense wires are there (~3.3 V = 26400)
+SPAN_SMOOTH_S = 0.5       # s: the span changes slowly; smoothing it keeps its noise out of J1
+
+
+class BaseRatio:
+    """J1 := J1 * COUNTS_FULL / span, so the base reads its position on the pot (0..COUNTS_FULL)
+    whatever the GND and 3V3 at the pot do. Values outside SPAN_OK (sense wires not there yet, old
+    wiring): J1 passes through unchanged."""
+
+    def __init__(self):
+        self.span = None
+        self.t = None
+
+    def reset(self):
+        self.span = self.t = None
+
+    def apply(self, vals: list[int], t: float) -> list[int]:
+        """vals in role order (J1..J5, switch, vref); returns a copy with J1 corrected."""
+        span = -vals[6] if vals[6] != -1 else None
+        if span is None or not SPAN_OK[0] <= span <= SPAN_OK[1]:
+            return vals
+        if self.span is None:
+            self.span = float(span)
+        else:
+            self.span += (span - self.span) * (1 - math.exp(-max(0.0, t - self.t) / SPAN_SMOOTH_S))
+        self.t = t
+        out = list(vals)
+        if vals[0] >= 0:
+            out[0] = round(vals[0] * COUNTS_FULL / self.span)
+        return out
+
+
 # ---------- which ADS input is which joint ----------
 # The firmware sends the 7 inputs of the two ADS1115 in this fixed order (include/config.h,
 # kMasterChannels). If the master's wires are plugged into other inputs, settings.json

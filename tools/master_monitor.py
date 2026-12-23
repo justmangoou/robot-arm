@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_filter import COUNTS_PER_DEG, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.master_filter import COUNTS_PER_DEG, BaseRatio, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QPushButton, QWidget,
                                QHBoxLayout, QVBoxLayout)
 
@@ -78,6 +78,7 @@ class Monitor(QWidget):
         self.t0 = time.monotonic()
         self.hist = [collections.deque() for _ in range(7)]
         self.filt = MasterFilter()
+        self.ratio = BaseRatio()
         self.cmap = channel_map(cfg.load())  # which ADS input is which joint (tools/master_pins.py)
         self.fhist = [collections.deque() for _ in range(5)]  # filtered, same 1 s window
         self.lo = [None] * 7
@@ -161,7 +162,7 @@ class Monitor(QWidget):
                     continue
                 if len(vals) < 7:
                     continue
-                vals = apply_map(vals, self.cmap)
+                vals = self.ratio.apply(apply_map(vals, self.cmap), now)  # base: ratiometric
                 self.last_ok = now
                 self.lines.append(now)
                 if self.log:

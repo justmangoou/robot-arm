@@ -31,7 +31,7 @@ USE_J5 = MASTER.get("j5", True)  # False: the master's J5 pot is not used (too n
 from armapp.pin_finder import PinFinder  # noqa: E402
 from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
 from armapp.master_filter import (COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map,  # noqa: E402
-                                  explain_bus, master_deg)
+                                  explain_bus, master_deg, BaseRatio)
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
 M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
@@ -234,6 +234,7 @@ class Sim(QWidget):
         self.link = link if link is not None else Link(port)
         self.buf = b""
         self.filt = MasterFilter()
+        self.ratio = BaseRatio()
         self.counts = [None] * 5   # filtered
         self.sw = None
         self.last_ok = 0.0
@@ -552,7 +553,7 @@ class Sim(QWidget):
                     continue
                 if self.finder_box.isVisible():
                     self.finder.feed(vals, now)  # raw, firmware order
-                vals = apply_map(vals, self.cmap)
+                vals = self.ratio.apply(apply_map(vals, self.cmap), now)  # base: ratiometric
                 self.last_ok = now
                 self.counts = self.filt.feed(vals[:5], now)
                 self.sw = vals[5]

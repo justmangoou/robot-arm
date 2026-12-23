@@ -26,7 +26,7 @@ import time
 
 from . import kinematics as k
 from . import settings as cfg
-from .master_filter import (MasterFilter, SWITCH_OFF_V, SWITCH_ON_V, VOLT, apply_map, channel_map,
+from .master_filter import (BaseRatio, MasterFilter, SWITCH_OFF_V, SWITCH_ON_V, VOLT, apply_map, channel_map,
                             master_deg)
 
 JOINTS = ("base", "shoulder", "elbow", "wrist", "gripper")  # = master J1..J5
@@ -42,6 +42,7 @@ class MasterMode:
         self.carry_arm = carry_arm
         self.carry_base = carry_base
         self.filt = MasterFilter()
+        self.ratio = BaseRatio()
         self.state = "off"
         self.msg = ""
         self.bad = False          # msg is a problem (shown red)
@@ -194,7 +195,7 @@ class MasterMode:
             return
         if len(vals) < 7:
             return
-        vals = apply_map(vals, self.cmap)
+        vals = self.ratio.apply(apply_map(vals, self.cmap), now)  # base: ratiometric
         self.counts = self.filt.feed(vals[:5], now)
         if vals[5] >= 0:
             self.sw = vals[5]

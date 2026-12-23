@@ -2,7 +2,8 @@
 #include <Wire.h>
 
 // ADS1115 registers and the config word for one single-shot reading (datasheet table 8):
-// OS = start, MUX = AINx vs GND, PGA = +-4.096 V (3.3 V fits), single-shot, 475 SPS, no comparator.
+// OS = start, MUX = per channel (kMasterChannels), PGA = +-4.096 V (3.3 V fits), single-shot,
+// 475 SPS, no comparator.
 // 475 SPS instead of 860: the ADC averages over a longer time, so less noise (22/12); 7 channels
 // still fit in one 20 ms report.
 static constexpr uint8_t kRegResult = 0x00;
@@ -200,6 +201,9 @@ void MasterPots::update() {
     case Step::kRead: {
       int16_t value;
       if (readResult(addrOf(ch), value)) {
+        if (ch.mux == kDiffA0A1 && value < 0) {
+          value = 0;  // wiper a hair below the pot's GND: 0, so it never looks like "-1 = failed"
+        }
         counts_[index_] = value;
         valid_[index_] = true;
         lastGoodMs_ = millis();
@@ -221,7 +225,7 @@ void MasterPots::update() {
 }
 
 bool MasterPots::startConversion(const MasterChannel &ch) {
-  uint16_t cfg = kCfgBase | (uint16_t)((4 + ch.channel) << 12);
+  uint16_t cfg = kCfgBase | (uint16_t)((ch.mux & 0x07) << 12);
   Wire.beginTransmission(addrOf(ch));
   Wire.write(kRegConfig);
   Wire.write((uint8_t)(cfg >> 8));
@@ -267,7 +271,8 @@ void MasterPots::nextChannel() {
   step_ = Step::kStart;
 }
 
-// "A j1 j2 j3 j4 j5 sw vref": raw counts (0..32767 at +-4.096 V), -1 = that channel failed.
+// "A j1 j2 j3 j4 j5 sw vref": raw counts (+-32767 at +-4.096 V), -1 = that channel failed.
+// j1 is differential (>= 0), vref is the base pot's span, negative (see kMasterChannels).
 // Nothing is sent while every channel has failed (the A ERR lines say why).
 void MasterPots::report() {
   bool any = false;

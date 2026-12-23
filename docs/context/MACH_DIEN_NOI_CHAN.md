@@ -179,16 +179,19 @@ Tay nhỏ có 5 chiết áp, tay lớn chép góc 1:1. **Hai chốt (14/12/2026)
 
 | Kênh | Nối tới |
 |---|---|
-| #1 A3 | chiết áp J1 (chân giữa) |
+| Kênh | Nối tới (từ 23/12) |
+|---|---|
+| #1 A3 | **nối xuống GND** (trống; trước là J1) |
 | #1 A2 | chiết áp J2 |
 | #1 A1 | chiết áp J3 |
 | #1 A0 | chiết áp J4 |
-| #2 A3 | chiết áp J5 |
-| #2 A2 | nút giác hút: nút nối kênh ↔ GND, điện trở 10 kΩ kéo kênh lên 3V3 (nhả ≈ 3,3V, nhấn ≈ 0V) |
-| #2 A1, A0 | trống (dự phòng) |
+| #2 A0 | **chiết áp J1, chân giữa** |
+| #2 A1 | **dây đo: hàn ngay tại chân GND của chiết áp J1** |
+| #2 A3 | **dây đo: hàn ngay tại chân 3V3 của chiết áp J1** (J5 đã bỏ) |
+| #2 A2 | công tắc hút (nhả ≈ 0 V, hút ≈ 3,3 V) |
 
 Mỗi chiết áp: chân 1 → GND, chân 2 (giữa) → kênh A, chân 3 → 3V3. Tụ 100 nF hàn sát giữa chân 2 và chân 1.
-Gán kênh ngược (A3 = J1) chỉ để dây trên sơ đồ không chéo; trong code đọc đúng kênh là được.
+**J1 đo vi sai** (23/12, đế nhiễu do GND chung): firmware đọc #2 A0 − A1 (chân giữa so với GND ngay tại chiết áp) và A1 − A3 (GND so với 3V3 tại chiết áp), app lấy tỉ lệ. Hai dây đo không mang dòng nên không có sụt áp; GND và 3V3 nguồn của chiết áp J1 vẫn nối như cũ.
 
 ### 6.3 Ghi chú firmware
 - `Wire.begin(6, 7);` (nhãn SDA/SCL in trên ảnh pinout là GPIO8/9 mặc định: bỏ qua).
