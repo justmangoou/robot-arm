@@ -2099,6 +2099,9 @@ class MainWindow(QMainWindow):
                 self._pad_finish(send_final=False)
                 self.send("X")  # pad lost mid-move: stop where we are
                 self.ik("Mất tay cầm: đã dừng tay máy", True)
+            if was and not st.connected and self.carrying and not self.master.on and self.pad_on.isChecked():
+                self.send("U0")  # pad lost while holding a part: suction off (master mode: the master's switch owns it)
+                self.ik("Mất tay cầm: đã tắt hút", True)
         if self.master.on:  # master mode: the pad works on what the master arm does not drive
             if st.connected and self.pad_on.isChecked() and self.connected:
                 self._pad_with_master(st, dt)

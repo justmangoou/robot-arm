@@ -10,7 +10,7 @@ States:
   waiting   Start pressed: MIMIC 1 sent, waiting for the first readings
   approach  slow move (MASTER["approach"] deg/s, all joints arrive together) to the master's pose
   follow    following 1:1
-  lost      no readings for MASTER["lost_s"] or "A ERR": arm stopped where it was, suction kept
+  lost      no readings for MASTER["lost_s"] or "A ERR": arm stopped where it was, suction OFF
 
 Motion: every joint has a planned position and speed that chase the master's angle within the
 servo speed/acceleration limits (SERVO_LIMITS) and stop exactly on it. Servos get one streamed
@@ -62,6 +62,8 @@ class MasterMode:
         self.last_base_send = 0.0
         self.suck = False         # switch state as last acted on
         self.sw_since = None      # time the switch first read a new position
+        self.t_ref = 0.0          # enter / Start: the master gets lost_s from here to send its first line
+        self.cut = False          # suction already switched off for the current loss
         # joints the master drives (J5 can be left out: its pot was too noisy)
         # joints the master drives (the base and J5 can be left out while their pots are noisy)
         off = {"base": not params.get("j1", True), "gripper": not params.get("j5", True)}
@@ -120,6 +122,8 @@ class MasterMode:
         self.filt.reset()
         self.counts = [None] * 5
         self.state = "idle"
+        self.t_ref = time.monotonic()
+        self.cut = False
         self.win.send("MIMIC 1")
         self.start()
 
@@ -153,7 +157,7 @@ class MasterMode:
         self.t_first = None
         self.win.send("MIMIC 1")
         self.state = "waiting"
-        self.t_wait = time.monotonic()
+        self.t_wait = self.t_ref = time.monotonic()
         self.set_msg("Đang chờ số đo tay master…")
 
     def stop(self, why="Đã dừng bắt chước."):
@@ -225,6 +229,7 @@ class MasterMode:
             return
         self._angles()
         fresh = now - self.last_ok < self.p["lost_s"]
+        self._cut_suction(now, fresh)
         if self.state == "waiting":
             if fresh:
                 if self.t_first is None:
@@ -243,7 +248,7 @@ class MasterMode:
             why = self.err or "mất số đo tay master"
             self.halt()
             self.state = "lost"
-            return self.set_msg(f"MẤT TÍN HIỆU ({why}): tay máy đã dừng, vẫn giữ hút. Bấm \"Bắt đầu\" để chạy lại.",
+            return self.set_msg(f"MẤT TÍN HIỆU ({why}): tay máy đã dừng, đã tắt hút. Bấm \"Bắt đầu\" để chạy lại.",
                                 True)
         self._switch(now)
         self._noise_hold()
@@ -253,6 +258,22 @@ class MasterMode:
             self.state = "follow"
             self._caps()
             self.set_msg("Đang bám tay master 1:1.")
+
+    def _cut_suction(self, now, fresh):
+        """No signal from the master (no lines, a dead channel, "A ERR": master unplugged or unpowered):
+        switch the suction off, once per loss, whatever the state. The master gets lost_s after
+        enter / Start before it counts as lost."""
+        lost = self.err is not None or now - max(self.last_ok, self.t_ref) >= self.p["lost_s"]
+        if not lost:
+            self.cut = False
+            return
+        if self.cut:
+            return
+        self.cut = True
+        self.suck = False
+        self.sw_since = None
+        if self.win.carrying:
+            self.win.send("U0")
 
     def _noise_hold(self):
         """A noisy pot: every joint brakes (within its limits) and stands still until all pots are
