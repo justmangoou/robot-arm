@@ -101,6 +101,57 @@ class Link:
         return ""
 
 
+class SharedLink(Link):
+    """Same interface as Link, but rides on the arm app's own serial link (one program per port):
+    the app pushes every received line in with feed(), writes go out through send(cmd)."""
+
+    def __init__(self, send, port_name: str = ""):
+        self.send = send
+        self.port = port_name
+        self.ser = None       # not None while the app is connected (only tested against None)
+        self.t_try = 0.0
+        self.lost = "chưa kết nối"
+        self.i2c = ""
+        self.inbox: list[bytes] = []
+
+    def set_port(self, port_name: str, why: str = ""):
+        self.port = port_name or self.port
+        self.ser = True if port_name else None
+        self.lost = "" if port_name else (why or "chưa kết nối")
+
+    def feed(self, line: str):
+        self.inbox.append(line.encode() + b"\n")
+
+    def open(self) -> bool:
+        return self.ser is not None
+
+    def close(self, stop_stream: bool = True):
+        if stop_stream and self.ser is not None:
+            self.send("MIMIC 0")
+        self.inbox.clear()
+
+    def read(self) -> bytes:
+        data, self.inbox = b"".join(self.inbox), []
+        return data
+
+    def write(self, data: bytes):
+        if self.ser is None:
+            return
+        for ln in data.decode(errors="replace").splitlines():
+            if ln.strip():
+                self.send(ln.strip())
+
+    def restart(self) -> bool:
+        if self.ser is None:
+            return False
+        self.i2c = "đang kiểm tra…"
+        self.write(b"MIMIC 0\nI2C\nMIMIC 1\n")
+        return True
+
+    def status(self) -> str:
+        return "" if self.ser is not None else f"Chưa kết nối board: {self.lost}"
+
+
 def switch_to(script: str, port: str, widget):
     """Close this window's port and open another master tool on the same port."""
     widget.link.close()

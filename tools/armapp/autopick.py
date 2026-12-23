@@ -109,7 +109,7 @@ class AutoPick:
 
     def _set(self, key, v):
         self.s[key] = v
-        cfg.save(self.w.s)
+        cfg.save_app(self.w.s)
 
     def refresh(self):
         for key, _ in OBJECTS:
@@ -139,7 +139,7 @@ class AutoPick:
             return
         self.s["points"].setdefault(key, {})[kind] = {"b": round(w.angle_of("base"), 2), "x": round(x, 2),
                                                       "z": round(z, 2), "j5": round(w.angle_of("gripper"), 1)}
-        cfg.save(w.s)
+        cfg.save_app(w.s)
         self.refresh()
         self.say(f"Đã ghi điểm {lab} cho {name}")
 

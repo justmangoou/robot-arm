@@ -164,6 +164,14 @@ class MasterMode:
             self.win.send("P")   # show where the arm really is
         self.c, self.v = {}, {}
 
+    def lose_port(self):
+        """Serial port gone: nothing can be sent. Stay on the master page; Start again later."""
+        if self.moving or self.state == "waiting":
+            self.halt(send=False)
+            self.state = "lost"
+            self.set_msg("Mất cổng COM: tay máy dừng (board khởi động lại khi cắm lại). Bấm \"Bắt đầu\" để chạy lại.",
+                         True)
+
     def set_msg(self, text, bad=False):
         self.msg, self.bad = text, bad
 

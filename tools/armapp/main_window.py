@@ -13,7 +13,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
-                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
+                               QSpinBox, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from . import gamepad as gp
 from .autopick import AutoPick
@@ -21,7 +21,7 @@ from . import kinematics as k
 from . import settings as cfg
 from . import theme
 from .link import Link
-from .master_mode import JOINTS as MASTER_JOINTS, NAMES as MASTER_NAMES, MasterMode
+from .master_mode import JOINTS as MASTER_JOINTS, MasterMode
 from .views import SideView, TopView
 
 SEND_INTERVAL = 0.080   # s: while dragging, at most one command this often
@@ -372,31 +372,41 @@ class MainWindow(QMainWindow):
     # ---------- layout ----------
 
     def _build(self):
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        self.setCentralWidget(scroll)
-        page = QWidget()
-        scroll.setWidget(page)
-        root = QVBoxLayout(page)
-        root.setContentsMargins(16, 14, 16, 24)
-        root.setSpacing(14)
-
+        # header (always shown) above two pages: 0 = gamepad / sliders, 1 = master arm (+ its sim)
+        central = QWidget()
+        self.setCentralWidget(central)
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
         self.status = label("Chưa kết nối", "status")
         self.pad_label = label("Tay cầm: chưa thấy", "status")
         self.pad_label.setMinimumWidth(170)  # text turns bold when connected
         self.status.setMinimumWidth(160)
         self.status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.mode_btn = self._np(button("Chuyển sang TAY MASTER", tip="Tay máy chép theo tay master 1:1. "
+        self.mode_btn = self._np(button("Chuyển sang TAY MASTER", tip="Mở giao diện tay master (mô phỏng + bám 1:1). "
                                         "Bấm lại (hoặc View / DỪNG) để về tay cầm Xbox."))
         self.mode_btn.setMinimumWidth(230)
         self.mode_btn.clicked.connect(self.toggle_master)
-        root.addWidget(hrow(label("Điều khiển tay máy", "h1"), stretch=False))
-        root.itemAt(0).widget().layout().addSpacing(16)
-        root.itemAt(0).widget().layout().addWidget(self.mode_btn)
-        root.itemAt(0).widget().layout().addStretch(1)
-        root.itemAt(0).widget().layout().addWidget(self.pad_label)
-        root.itemAt(0).widget().layout().addSpacing(16)
-        root.itemAt(0).widget().layout().addWidget(self.status)
+        head = hrow(label("Điều khiển tay máy", "h1"), stretch=False)
+        head.layout().setContentsMargins(16, 10, 16, 6)
+        head.layout().addSpacing(16)
+        head.layout().addWidget(self.mode_btn)
+        head.layout().addStretch(1)
+        head.layout().addWidget(self.pad_label)
+        head.layout().addSpacing(16)
+        head.layout().addWidget(self.status)
+        outer.addWidget(head)
+        self.pages = QStackedWidget()
+        outer.addWidget(self.pages, 1)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        self.pages.addWidget(scroll)
+        page = QWidget()
+        scroll.setWidget(page)
+        root = QVBoxLayout(page)
+        root.setContentsMargins(16, 4, 16, 24)
+        root.setSpacing(14)
 
         base_card = Card("Đế J1", "kéo thanh (bước 0,1°), bấm − / + (±0,5°), phím mũi tên, hoặc gõ số rồi Enter")
         self.base_box = QVBoxLayout()
@@ -418,7 +428,6 @@ class MainWindow(QMainWindow):
         left.addWidget(self._sim_card())
         left.addWidget(self._nema_card())
         left.addStretch(1)
-        right.addWidget(self._master_card())
         right.addWidget(self._joints_card())
         self.auto = AutoPick(self)
         right.addWidget(self.auto.card())
@@ -426,6 +435,15 @@ class MainWindow(QMainWindow):
         right.addWidget(self._pad_card())
         right.addWidget(self._log_card())
         right.addStretch(1)
+        # page 1: master arm control strip, then the master sim (tools/master_sim.py) built on first use
+        mpage = QWidget()
+        self.master_lay = QVBoxLayout(mpage)
+        self.master_lay.setContentsMargins(16, 4, 16, 8)
+        self.master_lay.setSpacing(8)
+        self.master_lay.addWidget(self._master_card())
+        self.pages.addWidget(mpage)
+        self.sim = None
+        self.sim_link = None
         self._no_wheel = NoWheel(self)
         for w in page.findChildren(QComboBox) + page.findChildren(QAbstractSpinBox):
             w.setFocusPolicy(Qt.StrongFocus)
@@ -819,44 +837,20 @@ class MainWindow(QMainWindow):
         return c
 
     def _master_card(self):
-        c = Card("Tay master", "đặt home trước trong master_sim.py (Ghi chiết áp)")
-        self.master_light = label("● tay cầm Xbox", "status")
+        c = Card("Tay lớn bám tay master",
+                 "home: đặt tay master ở tư thế home rồi bấm \"Ghi chiết áp\" bên dưới · View / DỪNG = dừng")
+        self.master_light = label("● chưa bám", "status")
         self.master_light.setStyleSheet("font-weight:700")
         self.master_start = self._np(button("Bắt đầu bắt chước"))
         self.master_start.clicked.connect(self.master.start)
         self.master_stop = self._np(button("Dừng bắt chước"))
         self.master_stop.clicked.connect(lambda: self.master.stop())
-        self.master_home = self._np(button("Ghi chiết áp (tay master đang ở home)",
-                                           tip="Tay master đang ở tư thế home (vai/khuỷu/cổ tay chạm chặn, "
-                                               "đế ở vạch dấu): ghi số chiết áp lúc này làm home."))
-        self.master_home.clicked.connect(lambda: self._master_msg(self.master.record_home()))
-        c.add(hrow(self.master_light, self.master_start, self.master_stop))
-        self.master_msg = label("", "note", wrap=True)
-        c.add(self.master_msg)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(14)
-        grid.setVerticalSpacing(2)
-        for col, t in enumerate(["Khớp", "Chiết áp", "Lệch home", "Đích tay lớn"]):
-            grid.addWidget(label(t, "note"), 0, col)
-        self.master_rows = []
-        for r, name in enumerate(MASTER_NAMES):
-            labs = [label(name)] + [label("–") for _ in range(3)]
-            for col, lab in enumerate(labs):
-                grid.addWidget(lab, r + 1, col)
-            self.master_rows.append(labs)
         self.master_sw = label("Công tắc: –")
-        grid.addWidget(self.master_sw, len(MASTER_NAMES) + 1, 0, 1, 4)
-        gw = QWidget()
-        gw.setLayout(grid)
-        c.add(gw)
-        c.add(self.master_home)
+        self.master_msg = label("", "note", wrap=True)
+        c.add(hrow(self.master_light, self.master_start, self.master_stop, 16, self.master_sw))
+        c.add(self.master_msg)
         self.master_card = c
-        c.setVisible(False)
         return c
-
-    def _master_msg(self, text):
-        self.master.set_msg(text, text.startswith("Chưa") or text.startswith("Dừng"))
-        self._master_ui()
 
     def toggle_master(self):
         if self.master.on:
@@ -867,8 +861,25 @@ class MainWindow(QMainWindow):
                 self.auto.abort()
             self.stop_lift()
             self._pad_finish()
+            self._open_sim()
             self.master.enter()
         self._master_ui()
+
+    def _open_sim(self):
+        """Build the master sim on first use: same widget as tools/master_sim.py, on this app's port."""
+        if self.sim is not None:
+            return
+        import os
+        tools = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if tools not in sys.path:
+            sys.path.insert(0, tools)
+        from master_sim import Sim
+        from .master_link import SharedLink
+        self.sim_link = SharedLink(self.send, self.port_now)
+        self.sim_link.set_port(self.port_now, self.status.text())
+        self.sim = Sim(self.port_now or "COM", link=self.sim_link)
+        self.sim.timer.stop()  # runs only while the master page is shown
+        self.master_lay.addWidget(self.sim, 1)
 
     def _master_tick(self):
         now = time.monotonic()
@@ -882,8 +893,15 @@ class MainWindow(QMainWindow):
     def _master_ui(self):
         m = self.master
         on = m.on
-        if self.master_card.isVisible() != on:
-            self.master_card.setVisible(on)
+        page = 1 if on and self.sim is not None else 0
+        if self.pages.currentIndex() != page:
+            self.pages.setCurrentIndex(page)
+            if self.sim is not None:
+                if page == 1:
+                    self.sim_link.inbox.clear()
+                    self.sim.timer.start()
+                else:
+                    self.sim.timer.stop()
         self.mode_btn.setText("Về TAY CẦM XBOX" if on else "Chuyển sang TAY MASTER")
         if not on:
             return
@@ -897,12 +915,6 @@ class MainWindow(QMainWindow):
         self.master_stop.setEnabled(m.moving)
         self.master_msg.setText(m.msg)
         set_obj(self.master_msg, "bad" if m.bad else "note")
-        for i, labs in enumerate(self.master_rows):
-            c = m.counts[i]
-            labs[1].setText("–" if c is None else f"{c:6.0f}")
-            labs[2].setText("–" if m.turned is None else f"{m.turned[i]:+6.1f}°")
-            n = MASTER_JOINTS[i]
-            labs[3].setText(f"{m.target[n]:6.1f}°" if n in m.target else "–")
         v = m.switch_volts()
         self.master_sw.setText("Công tắc: –" if v is None else
                                f"Công tắc: {'HÚT' if v > 2.0 else 'NHẢ' if v < 1.0 else 'lưng chừng'} ({v:.2f} V)")
@@ -942,7 +954,7 @@ class MainWindow(QMainWindow):
 
     def _set(self, key, value):
         self.s[key] = value
-        cfg.save(self.s)
+        cfg.save_app(self.s)
 
     def send(self, cmd: str):
         if self.link is not None:
@@ -966,6 +978,9 @@ class MainWindow(QMainWindow):
 
     def set_connected(self, port_name: str, why: str = ""):
         on = bool(port_name)
+        self.port_now = port_name
+        if getattr(self, "sim_link", None) is not None:
+            self.sim_link.set_port(port_name, why)
         self.status.setText(f"Đã kết nối {port_name}" if on else (why or "Chưa kết nối"))
         set_obj(self.status, "statusOn" if on else "status")
         for w in self.needs_port:
@@ -978,7 +993,7 @@ class MainWindow(QMainWindow):
         if not on:
             self.stop_lift()
             if self.master.on:  # the board restarts when the port comes back: start again by hand
-                self.master.exit(send=False)
+                self.master.lose_port()
                 self._master_ui()
         self.connected = on
 
@@ -990,6 +1005,8 @@ class MainWindow(QMainWindow):
 
     def on_line(self, line: str):
         line = line.strip()
+        if self.sim_link is not None and self.master.on:
+            self.sim_link.feed(line)  # the master sim page sees every board line too
         if line.startswith("A "):  # master arm readings, 50 per second: not into the log
             if line.startswith("A ERR") or line.startswith("A ADDR"):
                 self.log(line)
@@ -1317,12 +1334,12 @@ class MainWindow(QMainWindow):
     def _zone_changed(self):
         self.s["z_min"], self.s["z_max"] = self.z_min.value(), self.z_max.value()
         self.s["tilt"] = self.tilt.value()
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.draw_workspace()
 
     def _flip(self, name, on):
         self.cal.flip[name] = on
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.draw()
         self.draw_workspace()
 
@@ -1572,13 +1589,13 @@ class MainWindow(QMainWindow):
     def _tool_len_set(self, v):
         k.L4 = float(v)
         self.s["tool_len"] = k.L4
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.draw_workspace()
         self.draw()
 
     def _height_set(self, i, v):
         self.s["heights"][i] = v
-        cfg.save(self.s)
+        cfg.save_app(self.s)
 
     def go_height(self, slot):
         """Height preset (LS = 1, RS = 2): the tip goes straight up or down, same reach, tool
@@ -1729,7 +1746,7 @@ class MainWindow(QMainWindow):
                             "D-pad → và nút Gập an toàn sẽ về thẳng đây."):
             return
         self.s["safe_pose"] = sv
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.ik(f"Đã lưu vị trí an toàn: cao {p[1]:.0f} mm, tầm với {p[0]:.0f} mm (D-pad → về đây)")
 
     def _default_reach_changed(self, v):
@@ -1773,7 +1790,7 @@ class MainWindow(QMainWindow):
             self._cal_drop_unused(pt)
             return
         pt[1] = nxt
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.draw()
         self.draw_workspace()
         self.ik(f"Wrist: đã đặt {self.angle_of('wrist'):.1f}° = {lab}")
@@ -1847,7 +1864,7 @@ class MainWindow(QMainWindow):
                 self.cal.wrist_pts[:] = saved
 
     def _trim_saved(self):
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.draw()
         self.draw_workspace()
         n = len(self.cal.wrist_pts)
@@ -1861,7 +1878,7 @@ class MainWindow(QMainWindow):
         if self.confirm("Bỏ mọi hiệu chỉnh wrist (mọi tư thế), quay về góc tính từ Home?"):
             self.cal.trim.pop("wrist", None)
             self.cal.wrist_pts.clear()
-            cfg.save(self.s)
+            cfg.save_app(self.s)
             self.draw()
             self.draw_workspace()
 
@@ -1912,7 +1929,7 @@ class MainWindow(QMainWindow):
         self.cal.upright["wrist"] = new_up
         if safe:
             safe[2] = round(safe[2] + delta, 1)
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.send(f"SETHOME 2 {new_up:g}")
         if lo < hi:
             self.send(f"LIM 2 {lo:g} {hi:g}")
@@ -1949,7 +1966,7 @@ class MainWindow(QMainWindow):
         if name not in self.cal.upright:
             return
         self.cal.upright[name] = d
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.ik("Đã lưu Home")
         self.draw()
         self.draw_workspace()
@@ -1958,7 +1975,7 @@ class MainWindow(QMainWindow):
         if name not in self.cal.upright:
             return
         self.cal.upright[name] = d - 90 * self.cal.sign("shoulder") if name == "shoulder" else d
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         self.ik("Đã lưu tư thế Vươn xa")
         self.draw()
         self.draw_workspace()
@@ -2014,7 +2031,7 @@ class MainWindow(QMainWindow):
 
     def _pad_set(self, key, v):
         self.s["pad"][key] = v
-        cfg.save(self.s)
+        cfg.save_app(self.s)
 
     def _pad_enable(self, on):
         self._pad_set("enabled", on)
@@ -2518,7 +2535,7 @@ class MainWindow(QMainWindow):
     # ---------- shutdown ----------
 
     def closeEvent(self, e):
-        cfg.save(self.s)
+        cfg.save_app(self.s)
         if self.link is not None:
             if self.master.on:
                 self.master.exit()

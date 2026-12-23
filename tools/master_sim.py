@@ -219,14 +219,16 @@ class Dial(QWidget):
 
 
 class Sim(QWidget):
-    def __init__(self, port, home_now=False):
+    def __init__(self, port, home_now=False, link=None):
+        """link: an armapp.master_link.SharedLink when shown inside the arm app (shares its port)."""
         super().__init__()
         self.home_now = home_now  # --home-now: take home 2 s after the first data
         self.t_start = time.monotonic()
         self.setWindowTitle(f"Mô phỏng tay master — {port}")
         self.setStyleSheet("QWidget{background:#14171c;color:#e6e6e6} QPushButton{padding:6px 14px}")
         self.port = port
-        self.link = Link(port)
+        self.embedded = link is not None
+        self.link = link if link is not None else Link(port)
         self.buf = b""
         self.filt = MasterFilter()
         self.counts = [None] * 5   # filtered
@@ -309,7 +311,8 @@ class Sim(QWidget):
         pot_test = QPushButton("Test từng chiết áp (khi hàn lại)")
         pot_test.setToolTip("Mở công cụ test lần lượt J1 … J5 rồi công tắc: để yên / xoay hết tầm / để yên, báo ĐẠT hay HỎNG")
         pot_test.clicked.connect(lambda: switch_to("master_pottest.py", self.port, self))
-        tools_row.addWidget(pot_test)
+        if not self.embedded:  # it opens another program on the port: only from the stand-alone sim
+            tools_row.addWidget(pot_test)
         self.home_l = QLabel()
         self.home_l.setStyleSheet("color:#8b949e")
         self.home_l.setWordWrap(True)
@@ -385,9 +388,10 @@ class Sim(QWidget):
         lay = QHBoxLayout(self)
         lay.addLayout(left, 2)
         lay.addLayout(right, 3)
-        avail = QApplication.primaryScreen().availableGeometry()
-        self.resize(min(1300, avail.width() - 40), min(700, avail.height() - 40))
-        self.move(avail.x() + 20, avail.y() + 10)
+        if not self.embedded:
+            avail = QApplication.primaryScreen().availableGeometry()
+            self.resize(min(1300, avail.width() - 40), min(700, avail.height() - 40))
+            self.move(avail.x() + 20, avail.y() + 10)
         self.show_home()
 
         self.link.write(b"P\n")

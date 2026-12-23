@@ -41,6 +41,19 @@ def load() -> dict:
     return data
 
 
+OWNED_ELSEWHERE = ("master",)  # written by the master arm tools (master_sim, pin finder), not the arm app
+
+
+def save_app(data: dict) -> None:
+    """The arm app's save: its copy is from start-up, so keys the master tools own are taken from
+    the file as it is now (the master sim page may have taken a new home meanwhile)."""
+    disk = load()
+    for key in OWNED_ELSEWHERE:
+        if key in disk:
+            data[key] = disk[key]
+    save(data)
+
+
 def save(data: dict) -> None:
     try:
         PATH.parent.mkdir(parents=True, exist_ok=True)
