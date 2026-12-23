@@ -13,7 +13,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
-                               QSpinBox, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from . import gamepad as gp
 from .autopick import AutoPick
@@ -382,7 +382,7 @@ class MainWindow(QMainWindow):
     # ---------- layout ----------
 
     def _build(self):
-        # header (always shown) above two pages: 0 = gamepad / sliders, 1 = master arm (+ its sim)
+        # header (always shown); the master section sits at the top of the same page, hidden until master mode is on
         central = QWidget()
         self.setCentralWidget(central)
         outer = QVBoxLayout(central)
@@ -393,8 +393,8 @@ class MainWindow(QMainWindow):
         self.pad_label.setMinimumWidth(170)  # text turns bold when connected
         self.status.setMinimumWidth(160)
         self.status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.mode_btn = self._np(button("Chuyển sang TAY MASTER", tip="Mở giao diện tay master (mô phỏng + bám 1:1). "
-                                        "Bấm lại (hoặc View / DỪNG) để về tay cầm Xbox."))
+        self.mode_btn = self._np(button("Bật TAY MASTER", tip="Tay master lái vai/khuỷu/cổ tay (mô phỏng hiện ở đầu "
+                                        "trang); tay cầm vẫn lái đế, J5, hút/nhả. Bấm lại (hoặc View / DỪNG) để tắt."))
         self.mode_btn.setMinimumWidth(230)
         self.mode_btn.clicked.connect(self.toggle_master)
         head = hrow(label("Điều khiển tay máy", "h1"), stretch=False)
@@ -406,12 +406,10 @@ class MainWindow(QMainWindow):
         head.layout().addSpacing(16)
         head.layout().addWidget(self.status)
         outer.addWidget(head)
-        self.pages = QStackedWidget()
-        outer.addWidget(self.pages, 1)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        self.pages.addWidget(scroll)
+        outer.addWidget(scroll, 1)
         page = QWidget()
         scroll.setWidget(page)
         root = QVBoxLayout(page)
@@ -445,13 +443,15 @@ class MainWindow(QMainWindow):
         right.addWidget(self._pad_card())
         right.addWidget(self._log_card())
         right.addStretch(1)
-        # page 1: master arm control strip, then the master sim (tools/master_sim.py) built on first use
-        mpage = QWidget()
-        self.master_lay = QVBoxLayout(mpage)
-        self.master_lay.setContentsMargins(16, 4, 16, 8)
+        # master arm section on the same page, at the top, shown while master mode is on: its control
+        # strip, then the master sim (tools/master_sim.py) built on first use
+        self.master_box = QWidget()
+        self.master_lay = QVBoxLayout(self.master_box)
+        self.master_lay.setContentsMargins(0, 0, 0, 0)
         self.master_lay.setSpacing(8)
         self.master_lay.addWidget(self._master_card())
-        self.pages.addWidget(mpage)
+        self.master_box.setVisible(False)
+        root.insertWidget(0, self.master_box)
         self.sim = None
         self.sim_link = None
         self._no_wheel = NoWheel(self)
@@ -842,6 +842,8 @@ class MainWindow(QMainWindow):
         gw = QWidget()
         gw.setLayout(grid)
         c.add(gw)
+        c.add(label("Khi bật TAY MASTER: tay master lái vai / khuỷu / cổ tay; tay cầm chỉ còn cần phải (đế), "
+                    "LB / RB (J5), A / B (hút / nhả), LT (chậm), View (DỪNG, tắt tay master).", "note", wrap=True))
         if not self.pad.available:
             c.add(label("Không tải được XInput trên máy này.", "bad"))
         return c
@@ -888,7 +890,9 @@ class MainWindow(QMainWindow):
         self.sim_link = SharedLink(self.send, self.port_now)
         self.sim_link.set_port(self.port_now, self.status.text())
         self.sim = Sim(self.port_now or "COM", link=self.sim_link)
-        self.sim.timer.stop()  # runs only while the master page is shown
+        self.sim.timer.stop()  # runs only while master mode is on
+        self.sim.setMinimumHeight(700)
+        self.sim.setStyleSheet(self.sim.styleSheet() + " Sim{border-radius:10px}")
         self.master_lay.addWidget(self.sim, 1)
 
     def _master_tick(self):
@@ -903,16 +907,16 @@ class MainWindow(QMainWindow):
     def _master_ui(self):
         m = self.master
         on = m.on
-        page = 1 if on and self.sim is not None else 0
-        if self.pages.currentIndex() != page:
-            self.pages.setCurrentIndex(page)
+        show = on and self.sim is not None
+        if self.master_box.isVisible() != show:
+            self.master_box.setVisible(show)
             if self.sim is not None:
-                if page == 1:
+                if show:
                     self.sim_link.inbox.clear()
                     self.sim.timer.start()
                 else:
                     self.sim.timer.stop()
-        self.mode_btn.setText("Về TAY CẦM XBOX" if on else "Chuyển sang TAY MASTER")
+        self.mode_btn.setText("Tắt TAY MASTER" if on else "Bật TAY MASTER")
         if not on:
             return
         light = {"idle": ("● chưa bám", "status"), "waiting": ("● đang chờ số đo", "status"),
@@ -2095,10 +2099,11 @@ class MainWindow(QMainWindow):
                 self._pad_finish(send_final=False)
                 self.send("X")  # pad lost mid-move: stop where we are
                 self.ik("Mất tay cầm: đã dừng tay máy", True)
-        if self.master.on:  # master mode: the pad only keeps its View = STOP button
-            if st.connected and "back" in st.pressed:
-                self.stop_all()
-                self.ik("Tay cầm: DỪNG (đã tắt tay master)")
+        if self.master.on:  # master mode: the pad works on what the master arm does not drive
+            if st.connected and self.pad_on.isChecked() and self.connected:
+                self._pad_with_master(st, dt)
+            elif self.pad_base is not None or self.pad_j5 is not None:
+                self._pad_finish()
             return
         if not st.connected or not self.pad_on.isChecked() or not self.connected:
             if self.pad_arm or self.pad_base or self.pad_j5 is not None:
@@ -2212,6 +2217,45 @@ class MainWindow(QMainWindow):
         self._pad_base_step(v["b"] * self.cal.sign("base"), dt)
         self._pad_j5_step(v["j5"] * self.cal.sign("gripper"), dt, busy)
         self._pad_wrist_step(-v["w"] * self.cal.sign("wrist"), dt, busy)
+
+    def _pad_with_master(self, st, dt):
+        """Master mode: the master arm drives shoulder/elbow/wrist (and the base / J5 if switched on in
+        MASTER). The pad keeps what does not fight it: right stick = base, LB/RB = J5 (each only while
+        the master does not drive it), A/B = suck/release, LT = slow, View = STOP (ends master mode).
+        Everything that moves the arm itself (left stick, Y/X, RT, D-pad, Menu, stick clicks) is ignored."""
+        p = st.pressed
+        if "back" in p:
+            self.stop_all()
+            self.ik("Tay cầm: DỪNG (đã tắt tay master)")
+            return
+        if "a" in p:
+            self.send("U1")
+        if "b" in p:
+            self.send("U0")
+        slow = st.lt > 0.3
+        lvl = "CHẬM (LT)" if slow else "nhanh"
+        if self.pad_level_l.text() != lvl:
+            self.pad_level_l.setText(lvl)
+        use = self.master.use
+        raw = {
+            "b": 0.0 if "base" in use else gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
+            "j5": 0.0 if "gripper" in use else
+            (("rb" in st.held) - ("lb" in st.held)) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
+        }
+        if self.carrying:
+            raw["b"] *= CARRY_BASE
+        a_in = 1 - math.exp(-dt / PAD_SMOOTH)
+        a_out = 1 - math.exp(-dt / PAD_BRAKE)
+        v = self.pad_v
+        for key, r in raw.items():
+            slowing = abs(r) < abs(v[key]) or r * v[key] < 0
+            v[key] += (r - v[key]) * (a_out if slowing else a_in)
+            if r == 0 and abs(v[key]) < PAD_STILL[key]:
+                v[key] = 0.0
+        if raw["b"] == 0:
+            v["b"] = 0.0  # base: brake at once on release (BX)
+        self._pad_base_step(v["b"] * self.cal.sign("base"), dt)
+        self._pad_j5_step(v["j5"] * self.cal.sign("gripper"), dt, False)
 
     def _pad_wrist_step(self, v, dt, busy):
         """RT wrist mode: only the wrist servo turns, at v deg/s (servo degrees)."""
