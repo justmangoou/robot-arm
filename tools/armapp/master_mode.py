@@ -63,7 +63,9 @@ class MasterMode:
         self.suck = False         # switch state as last acted on
         self.sw_since = None      # time the switch first read a new position
         # joints the master drives (J5 can be left out: its pot was too noisy)
-        self.use = JOINTS if params.get("j5", True) else JOINTS[:4]
+        # joints the master drives (the base and J5 can be left out while their pots are noisy)
+        off = {"base": not params.get("j1", True), "gripper": not params.get("j5", True)}
+        self.use = tuple(n for n in JOINTS if not off.get(n))
         self.servos = tuple(n for n in SERVOS if n in self.use)
         p = params
         self.gates = [NoiseGate(p["noise_window_s"], p["noise_settle_s"], p["noise_jump"], p["noise_spike"],
@@ -368,7 +370,7 @@ class MasterMode:
             win.send("JS " + " ".join(parts))
         # base: targets a little ahead while it turns, the exact spot when it stops
         j = win.joints["base"]
-        if "base" in moved or "base" not in self.sent_still:
+        if "base" in self.use and ("base" in moved or "base" not in self.sent_still):
             if self.v["base"] == 0:
                 win.send(j.cmd(round(self.c["base"], 1)))
                 self.sent_still.add("base")

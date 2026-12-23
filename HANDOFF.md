@@ -358,6 +358,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-23 — coder — Vinh: **tạm bỏ đế J1 tay master** (nhiễu quá, chưa biết sửa). `MASTER["j1"] = False`: chế độ master chỉ lái vai/khuỷu/cổ tay; đế tay lớn đứng yên (không gửi `B`), không xét đế khi kiểm tra home, nhiễu đế không làm tay dừng; sim ghi J1 "KHÔNG DÙNG". Bật lại: `True`. Thử offscreen: đế nhiễu + xoay → 0 lệnh `B`, 0 lần dừng; với `j1 = True` 28/28 test cũ vẫn đạt. Chưa thử trên tay thật
+
 - 2026-12-23 — coder — **Chặn nhiễu khi bám** (Vinh: thấy nhiễu thì đứng yên chờ ổn định rồi đi tiếp). `master_filter.NoiseGate` mỗi khớp, trên số thô 0,5 s gần nhất: nhảy > 8° trong 1 mẫu, ≥ 2 gai > 2°, hoặc rung (trung vị |sai phân bậc 2|) > 0,6° → khớp đó NHIỄU; sạch liên tục 0,6 s mới hết (và bộ lọc khớp đó làm lại từ số sạch). Có khớp nhiễu: **cả tay** phanh trong giới hạn gia tốc rồi đứng yên, đèn "NHIỄU: đứng chờ" + khớp nào, lý do; hết nhiễu thì đi tiếp tới tư thế master. Thông số `noise_*` trong `MASTER`. J5 (không dùng) không chặn. Thử: bản ghi thật 23/12 → chỉ dừng ở các cú nhảy J3/J4/J5 (29–111°); 20 lần xoay đều 200°/s + đứng yên rung 0,1° → 0 lần báo nhầm; bám giả: J3 gai giữa lúc xoay J2 → đứng (≤ 0,3° sau khi phanh), hết nhiễu đi tiếp tới đích; 28/28 test cũ đạt. Chưa thử trên tay thật
 
 - 2026-12-23 — coder — Vinh không đổi dây: **bảng kênh firmware về như cũ** (J1 = 0x48 A3 đơn, J5 0x49 A3, vref 0x49 A1). Đo vi sai đế để sẵn (mã MUX, `BaseRatio`), cách bật ghi trong `config.h` + `MACH_DIEN_NOI_CHAN.md` 6.2. **Đã nạp**; đo 3 s sau nạp: J1 rung 2 số đo (8936–8938). Lọc mạnh riêng đế trong app vẫn giữ

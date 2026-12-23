@@ -28,6 +28,8 @@ from armapp.master_link import Link, switch_to  # noqa: E402
 from armapp.main_window import MASTER  # noqa: E402
 
 USE_J5 = MASTER.get("j5", True)  # False: the master's J5 pot is not used (too noisy)
+USE_J1 = MASTER.get("j1", True)  # False: the master's base pot is not used (too noisy)
+UNUSED = {i for i, on in ((0, USE_J1), (4, USE_J5)) if not on}
 from armapp.pin_finder import PinFinder  # noqa: E402
 from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
 from armapp.master_filter import (COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map,  # noqa: E402
@@ -580,9 +582,9 @@ class Sim(QWidget):
         colors = {}
         for i, wch in enumerate(self.watch):
             wch.update(now, alive)
-            if i == 4 and not USE_J5:
-                self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], None, None, "KHÔNG DÙNG (đã bỏ chiết áp J5)")
-                colors["J5"] = COLORS[None]
+            if i in UNUSED:
+                self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], None, None, "KHÔNG DÙNG (tạm bỏ: nhiễu)")
+                colors[f"J{i + 1}"] = COLORS[None]
                 continue
             self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], wch.value, wch.state, wch.why)
             colors[f"J{i + 1}"] = COLORS.get(wch.state, COLORS[None])
@@ -643,13 +645,13 @@ class Sim(QWidget):
                 out = not (lo <= cmd[i] <= hi)
                 labs[4].setText(f"{name} {cmd[i]:6.1f}°" + ("  NGOÀI GIỚI HẠN" if out else ""))
                 labs[4].setStyleSheet("color:#ff7b72" if out else "")
-                if i == 4 and not USE_J5:
+                if i in UNUSED:
                     labs[2].setText("–")
                     labs[3].setText("–")
-                    labs[4].setText("không dùng: tay lớn giữ nguyên J5")
+                    labs[4].setText(f"không dùng: tay lớn giữ nguyên {SERVO[i]}")
                     labs[4].setStyleSheet("color:#8b949e")
             self.side.master = mdeg[1:4]
-            self.dial_b.master = mdeg[0]
+            self.dial_b.master = mdeg[0] if USE_J1 else None
             self.dial_5.master = (mdeg[4] - 90) if USE_J5 else None
         self.render_panel(now, ok)
         self.side.update()
