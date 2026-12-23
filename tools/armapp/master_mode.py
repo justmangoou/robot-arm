@@ -61,6 +61,9 @@ class MasterMode:
         self.last_base_send = 0.0
         self.suck = False         # switch state as last acted on
         self.sw_since = None      # time the switch first read a new position
+        # joints the master drives (J5 can be left out: its pot was too noisy)
+        self.use = JOINTS if params.get("j5", True) else JOINTS[:4]
+        self.servos = tuple(n for n in SERVOS if n in self.use)
         self.load()
 
     # ---------- calibration ----------
@@ -127,7 +130,7 @@ class MasterMode:
             return
         if not self.win.connected:
             return self.set_msg("Chưa kết nối board.", True)
-        if not (self.win.arm_ready() and all(n in self.win.joints for n in JOINTS)):
+        if not (self.win.arm_ready() and all(n in self.win.joints for n in self.use)):
             return self.set_msg("Chưa có thông tin khớp từ board (chờ một chút rồi bấm lại).", True)
         self.load()
         if not self.has_home():
@@ -229,7 +232,7 @@ class MasterMode:
         self._switch(now)
         self._step(dt, now)
         if self.state == "approach" and all(abs(self.target[n] - self.c[n]) <= self.p["arrive"] and self.v[n] == 0
-                                            for n in JOINTS):
+                                            for n in self.use):
             self.state = "follow"
             self._caps()
             self.set_msg("Đang bám tay master 1:1.")
@@ -244,6 +247,8 @@ class MasterMode:
         want = {"base": self.mdeg[0], "shoulder": sv[0], "elbow": sv[1], "wrist": sv[2], "gripper": self.mdeg[4]}
         tg = {}
         for n, d in want.items():
+            if n not in self.use:
+                continue
             j = self.win.joints.get(n)
             tg[n] = j.clamp(d) if j is not None else d
         self.target = tg
@@ -260,27 +265,28 @@ class MasterMode:
         if self.turned is None:
             self.state = "idle"
             return self.set_msg("Chưa có số đo đủ 5 khớp.", True)
-        far = [f"{NAMES[i]} {t:+.0f}°" for i, t in enumerate(self.turned) if abs(t) > self.p["home_tol"]]
+        far = [f"{NAMES[i]} {t:+.0f}°" for i, t in enumerate(self.turned)
+               if JOINTS[i] in self.use and abs(t) > self.p["home_tol"]]
         if far:
             self.state = "idle"
             return self.set_msg("Đưa tay master về tư thế home (lệch: " + ", ".join(far) + ").", True)
         self.suck = False
         self.sw_since = None
-        self.c = {n: self.win.angle_of(n) for n in JOINTS}
-        self.v = dict.fromkeys(JOINTS, 0.0)
+        self.c = {n: self.win.angle_of(n) for n in self.use}
+        self.v = dict.fromkeys(self.use, 0.0)
         self.sent_still = set()
-        far_d = max(abs(self.target[n] - self.c[n]) for n in JOINTS)
-        for n in JOINTS:  # every joint arrives at the same time
+        far_d = max(abs(self.target[n] - self.c[n]) for n in self.use)
+        for n in self.use:  # every joint arrives at the same time
             share = abs(self.target[n] - self.c[n]) / far_d if far_d > 0 else 1.0
             self.vmax[n] = max(1.0, self.p["approach"] * share)
-        for n in JOINTS:
+        for n in self.use:
             self.win.joints[n].dragging = True
         self.state = "approach"
         self.set_msg("Đang đi chậm tới tư thế tay master…")
 
     def _caps(self):
         carry = self.win.carrying
-        for n in SERVOS:
+        for n in self.servos:
             self.vmax[n] = self.limits[n][0] * self.p["vel"] * (self.carry_arm if carry else 1.0)
         base = self.win.base_speed.value() if hasattr(self.win, "base_speed") else 60.0
         self.vmax["base"] = base * self.p["base_vel"] * (self.carry_base if carry else 1.0)
@@ -292,7 +298,7 @@ class MasterMode:
         if self.state == "follow":
             self._caps()  # carrying may have changed
         moved = set()
-        for n in JOINTS:
+        for n in self.use:
             c, v, t = self.c[n], self.v[n], self.target[n]
             err = t - c
             if abs(err) < 0.01 and abs(v) < 2.0:
@@ -313,10 +319,13 @@ class MasterMode:
     def _send(self, moved, now):
         win = self.win
         # servos: one streamed line while any moves; a last one with speed 0 when they stop
-        servo_moved = [n for n in SERVOS if n in moved or n not in self.sent_still]
+        servo_moved = [n for n in self.servos if n in moved or n not in self.sent_still]
         if servo_moved:
             parts = []
             for n in SERVOS:
+                if n not in self.servos:  # not driven by the master: leave it where it is
+                    parts.append("*")
+                    continue
                 d = round(self.c[n], 2)
                 parts.append(f"{d:.2f}:{self.v[n]:.1f}")
                 win.joints[n].deg = d
@@ -324,6 +333,8 @@ class MasterMode:
                     self.sent_still.add(n)
                 else:
                     self.sent_still.discard(n)
+            while parts[-1] == "*":
+                parts.pop()
             win.send("JS " + " ".join(parts))
         # base: targets a little ahead while it turns, the exact spot when it stops
         j = win.joints["base"]

@@ -79,6 +79,7 @@ MASTER = {
     "base_send": PAD_BASE_SEND,  # s: base targets at most this often
     "base_lead": PAD_BASE_LEAD,  # s: base target this far ahead of the planned position
     "switch_s": 0.05,       # s: switch must stay in its new position this long (debounce)
+    "j5": False,            # use the master's J5 pot (False: too noisy, Vinh 23/12; big arm J5 stays put)
 }
 
 RE = {
