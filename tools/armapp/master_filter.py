@@ -20,6 +20,12 @@ COUNTS_PER_DEG = COUNTS_FULL / POT_DEG  # ~88
 MEDIAN = 5                # samples (5 at 50 Hz = 100 ms window, 40 ms delay)
 SMOOTH_S = 0.08           # s
 HOLD_DEG = 0.5            # deg
+# Base (J1) only, stronger: its pot wanders slowly (23/12, standing still: 1 s means move ~1.6 deg,
+# raw max-min 2.8 deg). Smoothing cannot take out a slow wander, only the hold can: with these, 14 s
+# of that recording gave no output change at all. Costs up to BASE_HOLD_DEG of lag on a reversal.
+BASE_MEDIAN = 9           # samples (180 ms window)
+BASE_SMOOTH_S = 0.3       # s
+BASE_HOLD_DEG = 2.0       # deg
 
 
 class PotFilter:
@@ -59,7 +65,10 @@ class MasterFilter:
     """All pot channels of one "A" line."""
 
     def __init__(self, n=5, **kw):
+        # channel 0 = base (J1): its own, stronger filter unless the caller sets one for all
         self.ch = [PotFilter(**kw) for _ in range(n)]
+        if not kw and n > 0:
+            self.ch[0] = PotFilter(median=BASE_MEDIAN, smooth_s=BASE_SMOOTH_S, hold_deg=BASE_HOLD_DEG)
 
     def reset(self):
         for f in self.ch:
