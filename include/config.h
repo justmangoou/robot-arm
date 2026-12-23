@@ -134,19 +134,19 @@ constexpr uint8_t kSingle(uint8_t ain) { return 4 + ain; }
 constexpr uint8_t kDiffA0A1 = 0;
 constexpr uint8_t kDiffA1A3 = 2;
 //  Order = the order of the numbers in the "A" line: J1 J2 J3 J4 J5, switch, 3V3 reference.
-//  Base pot, measured differentially (23/12: the shared GND made it noisy): its wiper on 0x49 A0,
-//  plus two sense wires soldered at the pot itself, its GND pin -> 0x49 A1 and its 3V3 pin -> 0x49 A3
-//  (no current flows in them, so no drop). J1 = wiper - pot GND; the last number = pot GND - pot 3V3
-//  (about -3.3 V); the app takes J1 / -(last) so neither GND noise nor 3V3 drift moves the base.
-//  J5's pot is no longer used (noisy): its number is the pot's 3V3 against the module GND, for checks.
+//  Wiring as built (all single-ended). Ready but NOT wired (23/12, Vinh kept the old wiring): base
+//  pot read differentially at the pot, against the shared-GND noise. To use it, move the base wiper
+//  to 0x49 A0, solder sense wires from the pot's own GND pin -> 0x49 A1 and 3V3 pin -> 0x49 A3, and
+//  change J1 to {0x49, kDiffA0A1} and the last line to {0x49, kDiffA1A3} (span, ~ -26400). The app
+//  (master_filter.BaseRatio) then takes J1 / span by itself; with the old wiring it leaves J1 alone.
 constexpr MasterChannel kMasterChannels[] = {
-    {0x49, kDiffA0A1},  // J1 base pot: wiper - GND at the pot
+    {0x48, kSingle(3)},  // J1 base pot
     {0x48, kSingle(2)},  // J2 shoulder pot
     {0x48, kSingle(1)},  // J3 elbow pot
     {0x48, kSingle(0)},  // J4 wrist pot
-    {0x49, kSingle(3)},  // (J5 unused) base pot's 3V3 sense against the module GND
+    {0x49, kSingle(3)},  // J5 gripper turn pot (not used by the app: noisy, 23/12)
     {0x49, kSingle(2)},  // suction switch: ~3.3 V = suck, ~0 V = release
-    {0x49, kDiffA1A3},  // base pot span: GND - 3V3 at the pot (~ -26400 counts)
+    {0x49, kSingle(1)},  // 3V3 (optional, for drift correction; reads ~0 if not wired)
 };
 constexpr int kMasterNumChannels = sizeof(kMasterChannels) / sizeof(kMasterChannels[0]);
 // Where module #1 (written 0x48 above) is looked for when 0x48 does not answer. Its ADDR pin should
