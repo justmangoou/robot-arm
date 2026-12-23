@@ -80,6 +80,14 @@ MASTER = {
     "base_lead": PAD_BASE_LEAD,  # s: base target this far ahead of the planned position
     "switch_s": 0.05,       # s: switch must stay in its new position this long (debounce)
     "j5": False,            # use the master's J5 pot (False: too noisy, Vinh 23/12; big arm J5 stays put)
+    # Noise gate (master_filter.NoiseGate): a noisy pot stops the whole arm (it brakes within its
+    # limits and stands still) until that pot has been clean for noise_settle_s, then it goes on.
+    "noise_window_s": 0.5,  # s looked back over
+    "noise_settle_s": 0.6,  # s clean before following again
+    "noise_jump": 8.0,      # deg in one 20 ms sample = not a hand
+    "noise_spike": 2.0,     # deg out and straight back = a spike
+    "noise_spikes": 2,      # spikes in the window = noisy
+    "noise_rough": 0.6,     # deg: median |second difference| above this = ragged (0.1 deg jitter stays well under)
 }
 
 RE = {
@@ -909,6 +917,8 @@ class MainWindow(QMainWindow):
         light = {"idle": ("● chưa bám", "status"), "waiting": ("● đang chờ số đo", "status"),
                  "approach": ("● đang đi tới", "good"), "follow": ("● ĐANG BÁM", "good"),
                  "lost": ("● MẤT TÍN HIỆU", "bad")}[m.state]
+        if m.moving and m.hold is not None:
+            light = ("● NHIỄU: đứng chờ", "bad")
         self.master_light.setText(light[0])
         set_obj(self.master_light, light[1])
         self.master_light.setStyleSheet("font-weight:700" + (";color:#d29922" if m.state == "approach" else ""))

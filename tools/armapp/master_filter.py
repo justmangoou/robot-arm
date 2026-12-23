@@ -78,6 +78,62 @@ class MasterFilter:
         return [f.feed(c, t) for f, c in zip(self.ch, counts)]
 
 
+# ---------- noise gate: stop following a joint while its pot misbehaves ----------
+
+class NoiseGate:
+    """One channel, raw counts. noisy = True from the first sign of noise until the channel has been
+    clean for settle_s. Signs (over the last window_s):
+      jump   one sample moved more than jump_deg (a hand cannot turn that fast: 8 deg in 20 ms)
+      spikes at least `spikes` samples that jump out by > spike_deg and straight back
+      rough  median |second difference| > rough_deg: ragged even while turning smoothly
+    recovered is True once, on the sample the channel turns clean again (the caller can then
+    restart that channel's smoothing from clean data)."""
+
+    def __init__(self, window_s=0.5, settle_s=0.6, jump_deg=8.0, spike_deg=2.0, spikes=2, rough_deg=0.3):
+        self.window_s, self.settle_s = window_s, settle_s
+        self.jump = jump_deg * COUNTS_PER_DEG
+        self.spike = spike_deg * COUNTS_PER_DEG
+        self.spikes = spikes
+        self.rough = rough_deg * COUNTS_PER_DEG
+        self.hist = deque()
+        self.noisy = False
+        self.recovered = False
+        self.why = ""
+        self.last_bad = None
+
+    def reset(self):
+        self.hist.clear()
+        self.noisy = self.recovered = False
+        self.why, self.last_bad = "", None
+
+    def feed(self, v, t):
+        self.recovered = False
+        if v is None or v < 0:
+            return
+        self.hist.append((t, v))
+        while self.hist and t - self.hist[0][0] > self.window_s:
+            self.hist.popleft()
+        vals = [x for _, x in self.hist]
+        d = [b - a for a, b in zip(vals, vals[1:])]
+        why = ""
+        if d and abs(d[-1]) > self.jump:
+            why = f"nhảy {abs(d[-1]) / COUNTS_PER_DEG:.0f}° trong 20 ms"
+        else:
+            n = sum(1 for a, b in zip(d, d[1:]) if abs(a) > self.spike and abs(b) > self.spike and a * b < 0)
+            dd = sorted(abs(b - a) for a, b in zip(d, d[1:]))
+            rough = dd[len(dd) // 2] if len(dd) >= 5 else 0
+            if n >= self.spikes:
+                why = f"{n} gai trong {self.window_s:g} s"
+            elif rough > self.rough:
+                why = f"rung {rough / COUNTS_PER_DEG:.1f}°"
+        if why:
+            self.last_bad, self.why = t, why
+            self.noisy = True
+        elif self.noisy and t - self.last_bad >= self.settle_s:
+            self.noisy = False
+            self.recovered = True
+
+
 # ---------- base pot, ratiometric (firmware: J1 = wiper - pot GND, vref = pot GND - pot 3V3) ----------
 SPAN_OK = (20000, 30000)  # counts: -vref in this band = the sense wires are there (~3.3 V = 26400)
 SPAN_SMOOTH_S = 0.5       # s: the span changes slowly; smoothing it keeps its noise out of J1

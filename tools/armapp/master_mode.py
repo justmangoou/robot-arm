@@ -26,7 +26,7 @@ import time
 
 from . import kinematics as k
 from . import settings as cfg
-from .master_filter import (BaseRatio, MasterFilter, SWITCH_OFF_V, SWITCH_ON_V, VOLT, apply_map, channel_map,
+from .master_filter import (BaseRatio, MasterFilter, NoiseGate, SWITCH_OFF_V, SWITCH_ON_V, VOLT, apply_map, channel_map,
                             master_deg)
 
 JOINTS = ("base", "shoulder", "elbow", "wrist", "gripper")  # = master J1..J5
@@ -65,6 +65,11 @@ class MasterMode:
         # joints the master drives (J5 can be left out: its pot was too noisy)
         self.use = JOINTS if params.get("j5", True) else JOINTS[:4]
         self.servos = tuple(n for n in SERVOS if n in self.use)
+        p = params
+        self.gates = [NoiseGate(p["noise_window_s"], p["noise_settle_s"], p["noise_jump"], p["noise_spike"],
+                                p["noise_spikes"], p["noise_rough"]) for _ in JOINTS]
+        self.hold = None          # while a pot is noisy: the spot every joint stops at (planner targets)
+        self.noisy = []           # names of the joints that are noisy now
         self.load()
 
     # ---------- calibration ----------
@@ -137,6 +142,9 @@ class MasterMode:
         if not self.has_home():
             return self.set_msg("Chưa có home: đặt tay master ở tư thế home rồi bấm \"Ghi chiết áp\".", True)
         self.err = None
+        self.hold = None
+        for g in self.gates:
+            g.reset()
         self.filt.reset()  # judge the pose on fresh readings only
         self.counts = [None] * 5
         self.last_ok = 0.0
@@ -163,6 +171,7 @@ class MasterMode:
                 j.dragging = False
                 j.pending = None
                 j.preview = None
+        self.hold = None
         if was and send:
             self.win.send("X")   # base + servos stop; suction stays as it is
             self.win.send("P")   # show where the arm really is
@@ -196,6 +205,10 @@ class MasterMode:
         if len(vals) < 7:
             return
         vals = self.ratio.apply(apply_map(vals, self.cmap), now)  # base: ratiometric
+        for i, g in enumerate(self.gates):
+            g.feed(vals[i], now)
+            if g.recovered:  # clean again: smooth from clean readings only, not the noise
+                self.filt.ch[i].reset()
         self.counts = self.filt.feed(vals[:5], now)
         if vals[5] >= 0:
             self.sw = vals[5]
@@ -231,12 +244,28 @@ class MasterMode:
             return self.set_msg(f"MẤT TÍN HIỆU ({why}): tay máy đã dừng, vẫn giữ hút. Bấm \"Bắt đầu\" để chạy lại.",
                                 True)
         self._switch(now)
+        self._noise_hold()
         self._step(dt, now)
-        if self.state == "approach" and all(abs(self.target[n] - self.c[n]) <= self.p["arrive"] and self.v[n] == 0
+        if self.state == "approach" and self.hold is None and all(abs(self.target[n] - self.c[n]) <= self.p["arrive"] and self.v[n] == 0
                                             for n in self.use):
             self.state = "follow"
             self._caps()
             self.set_msg("Đang bám tay master 1:1.")
+
+    def _noise_hold(self):
+        """A noisy pot: every joint brakes (within its limits) and stands still until all pots are
+        clean again; then it goes on to the master's pose like a normal follow."""
+        self.noisy = [n for i, n in enumerate(JOINTS) if n in self.use and self.gates[i].noisy]
+        if self.noisy:
+            if self.hold is None:  # where each joint can stop from its present speed
+                self.hold = {n: self.c[n] + self.v[n] * abs(self.v[n]) / (2 * self._acc(n)) for n in self.use}
+                self.hold = {n: self.win.joints[n].clamp(d) for n, d in self.hold.items()}
+            self.target = dict(self.hold)
+            whys = ", ".join(f"{NAMES[JOINTS.index(n)]} ({self.gates[JOINTS.index(n)].why})" for n in self.noisy)
+            self.set_msg(f"NHIỄU ở {whys}: tay máy đứng yên, chờ ổn định rồi đi tiếp.", True)
+        elif self.hold is not None:
+            self.hold = None
+            self.set_msg("Hết nhiễu: đi tiếp." if self.state == "follow" else "Hết nhiễu: đang đi tới tư thế tay master…")
 
     def _angles(self):
         if not self.has_home() or any(c is None for c in self.counts):
