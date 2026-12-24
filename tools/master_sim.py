@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_link import Link, switch_to  # noqa: E402
+from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 from armapp.main_window import MASTER  # noqa: E402
 
 USE_J5 = MASTER.get("j5", True)  # False: the master's J5 pot is not used (too noisy)
@@ -319,6 +319,10 @@ class Sim(QWidget):
         pot_test.clicked.connect(lambda: switch_to("master_pottest.py", self.port, self))
         if not self.embedded:  # it opens another program on the port: only from the stand-alone sim
             tools_row.addWidget(pot_test)
+            to_app = QPushButton("Về điều khiển Xbox")
+            to_app.setToolTip("Đóng cửa sổ này, mở app tay máy (tay cầm Xbox) trên cùng cổng")
+            to_app.clicked.connect(lambda: to_arm_app(self.port, self))
+            tools_row.addWidget(to_app)
         self.home_l = QLabel()
         self.home_l.setStyleSheet("color:#8b949e")
         self.home_l.setWordWrap(True)

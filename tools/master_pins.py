@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, Q
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_link import Link, switch_to  # noqa: E402
+from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 from armapp.master_filter import ADS_INPUTS, DEFAULT_MAP, ROLES, channel_map, explain_bus  # noqa: E402
 
 FULL = 26400                 # counts at 3.3 V
@@ -146,6 +146,10 @@ class Pins(QWidget):
         btns2.addWidget(b_restart)
         btns2.addStretch()
         btns2.addWidget(b_sim)
+        b_app = QPushButton("Về điều khiển Xbox")
+        b_app.setToolTip("Đóng cửa sổ này, mở app tay máy (tay cầm Xbox) trên cùng cổng")
+        b_app.clicked.connect(lambda: to_arm_app(self.port, self))
+        btns2.addWidget(b_app)
         cur = channel_map(cfg.load())
         self.cur = cur
         now_map = ", ".join(f"{ROLES[r]}={ADS_INPUTS[cur[r]]}" for r in range(6))

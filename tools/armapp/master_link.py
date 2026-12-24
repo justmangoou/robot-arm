@@ -157,3 +157,10 @@ def switch_to(script: str, port: str, widget):
     widget.link.close()
     subprocess.Popen([sys.executable, str(TOOLS / script), port])
     widget.close()
+
+
+def to_arm_app(port: str, widget):
+    """Close this master tool and open the arm app (Xbox pad control) on the same port."""
+    widget.link.close()
+    subprocess.Popen([sys.executable, str(TOOLS / "arm_app.py"), "--port", port])
+    widget.close()

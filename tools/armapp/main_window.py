@@ -859,7 +859,9 @@ class MainWindow(QMainWindow):
         self.master_stop.clicked.connect(lambda: self.master.stop())
         self.master_sw = label("Công tắc: –")
         self.master_msg = label("", "note", wrap=True)
-        c.add(hrow(self.master_light, self.master_start, self.master_stop, 16, self.master_sw))
+        to_pad = self._np(button("Về điều khiển Xbox", tip="Tắt tay master, tay cầm Xbox điều khiển lại toàn bộ tay máy"))
+        to_pad.clicked.connect(self.toggle_master)
+        c.add(hrow(self.master_light, self.master_start, self.master_stop, 16, self.master_sw, 24, to_pad))
         c.add(self.master_msg)
         self.master_card = c
         return c

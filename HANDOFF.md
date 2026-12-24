@@ -359,6 +359,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-24 — coder — Nút **"Về điều khiển Xbox"**: trong thẻ tay master của app (tắt chế độ master) và trong các cửa sổ `master_sim.py` / `master_pins.py` / `master_pottest.py` chạy riêng (đóng cửa sổ, mở `arm_app.py --port` cùng cổng; `master_link.to_arm_app`). Thử offscreen: bấm → tắt master, `MIMIC 0`. Các cửa sổ riêng chưa bấm thử
+
 - 2026-12-24 — coder — Vinh đổi dây lần 2: **J4 = #2 A2, công tắc = #2 A1**, vref → #2 A3 (trống), J5 vẫn #1 A0 (trống). Bảng kênh firmware, nhãn kênh app, `MACH_DIEN_NOI_CHAN.md` sửa theo. **Đã nạp**. Đo 8 s sau nạp: #2 A2 đứng ở ~0,014 V, #2 A1 ~0,36 V — chưa thấy J4 / công tắc đổi (chưa rõ lúc đó có xoay không): **chờ Vinh xác nhận**. Lần đo 20 s trước đó: J1/J2/J3 cùng nhảy một lúc (J1 +4400 số đo) khi lay tay master → nghi dây 3V3/GND chung của các chiết áp module #1 lỏng; đứng yên thì J1 êm (< 0,5°)
 
 - 2026-12-24 — coder — Vinh chuyển dây J4 sang kênh J5 cũ: **bảng kênh firmware J4 = #2 A3 (0x49 A3), J5 = #1 A0 (trống)**; nhãn kênh trong app + `MACH_DIEN_NOI_CHAN.md` 6.2 sửa theo. **Đã nạp**. Đo thô 3 s sau nạp (không ai xoay): 0x49 A3 = 0,008 V, 0x48 A0 = 2,50 V (gần số J4 cũ), công tắc 0x49 A2 = lỗi đọc → **chưa xác nhận** J4 thật sự ở #2 A3, chờ Vinh xoay J4 để kiểm tra. Đế J1 vẫn nhiễu (714 số đo p2p / 3 s): chiết áp đế hở chân (đồng hồ báo OL khi xoay), cần thay

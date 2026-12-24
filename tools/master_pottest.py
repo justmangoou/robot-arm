@@ -26,7 +26,7 @@ from armapp import settings as cfg  # noqa: E402
 from armapp import pot_test as pt  # noqa: E402
 from armapp.joint_watch import COLORS, JointWatch  # noqa: E402
 from armapp.master_filter import ADS_INPUTS, apply_map, channel_map, explain_bus  # noqa: E402
-from armapp.master_link import Link, switch_to  # noqa: E402
+from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 
 LOG = Path(__file__).resolve().parents[1] / "pot_tests.log"
 NAMES = ["J1 ĐẾ", "J2 VAI", "J3 KHUỶU", "J4 CỔ TAY", "J5 ĐẦU XOAY", "CÔNG TẮC"]
@@ -164,6 +164,10 @@ class PotTester(QWidget):
         btns.addStretch()
         btns.addWidget(b_restart)
         btns.addWidget(b_sim)
+        b_app = QPushButton("Về điều khiển Xbox")
+        b_app.setToolTip("Đóng cửa sổ này, mở app tay máy (tay cầm Xbox) trên cùng cổng")
+        b_app.clicked.connect(lambda: to_arm_app(self.port, self))
+        btns.addWidget(b_app)
 
         self.result = QLabel()
         self.result.setFont(big)
