@@ -359,6 +359,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
 
+- 2026-12-24 — coder — Vinh chuyển dây J4 sang kênh J5 cũ: **bảng kênh firmware J4 = #2 A3 (0x49 A3), J5 = #1 A0 (trống)**; nhãn kênh trong app + `MACH_DIEN_NOI_CHAN.md` 6.2 sửa theo. **Đã nạp**. Đo thô 3 s sau nạp (không ai xoay): 0x49 A3 = 0,008 V, 0x48 A0 = 2,50 V (gần số J4 cũ), công tắc 0x49 A2 = lỗi đọc → **chưa xác nhận** J4 thật sự ở #2 A3, chờ Vinh xoay J4 để kiểm tra. Đế J1 vẫn nhiễu (714 số đo p2p / 3 s): chiết áp đế hở chân (đồng hồ báo OL khi xoay), cần thay
+
 - 2026-12-24 — head — Vinh chốt gripper thổi v4 và bã cà phê v5 sau khi test; bỏ origami, cánh hoa v4 đang in. Đưa script + hình vào `docs/context/hinh/`
 
 - 2026-12-23 — coder — Vinh: **bật lại đế J1 tay master** (`MASTER["j1"] = True`) để thử bước 0 tìm nguồn nhiễu đế (rút các khớp khác, so có / không 12 V). J5 vẫn tắt. Chưa thử trên tay thật

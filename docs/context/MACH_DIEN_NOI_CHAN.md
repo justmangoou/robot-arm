@@ -182,15 +182,15 @@ Tay nhỏ có 5 chiết áp, tay lớn chép góc 1:1. **Hai chốt (14/12/2026)
 | #1 A3 | chiết áp J1 (chân giữa) |
 | #1 A2 | chiết áp J2 |
 | #1 A1 | chiết áp J3 |
-| #1 A0 | chiết áp J4 |
-| #2 A3 | chiết áp J5 (app không dùng từ 23/12: nhiễu) |
+| #1 A0 | trống (J5 cũ: app không dùng từ 23/12) |
+| #2 A3 | chiết áp J4 (chuyển từ #1 A0 sang, 24/12) |
 | #2 A2 | công tắc hút (nhả ≈ 0 V, hút ≈ 3,3 V) |
 | #2 A1, A0 | trống (dự phòng) |
 
 Mỗi chiết áp: chân 1 → GND, chân 2 (giữa) → kênh A, chân 3 → 3V3. Tụ 100 nF hàn sát giữa chân 2 và chân 1.
 Gán kênh ngược (A3 = J1) chỉ để dây trên sơ đồ không chéo; trong code đọc đúng kênh là được.
 
-**Phương án dự phòng (chưa làm, 23/12): J1 đo vi sai** chống nhiễu GND chung. Chân giữa J1 → #2 A0; dây đo hàn ngay tại chân GND của chiết áp J1 → #2 A1; dây đo hàn ngay tại chân 3V3 của chiết áp J1 → #2 A3; #1 A3 nối GND. Đổi 2 dòng trong `kMasterChannels` (xem ghi chú ở `include/config.h`) rồi nạp; app tự lấy tỉ lệ.
+**Phương án dự phòng (chưa làm, 23/12): J1 đo vi sai** chống nhiễu GND chung. Chân giữa J1 → #2 A0; dây đo hàn ngay tại chân GND của chiết áp J1 → #2 A1; dây đo hàn ngay tại chân 3V3 của chiết áp J1 → #2 A3; #1 A3 nối GND. Đổi 2 dòng trong `kMasterChannels` (xem ghi chú ở `include/config.h`) rồi nạp; app tự lấy tỉ lệ. Từ 24/12 #2 A3 đang là J4: làm vi sai thì phải dời J4 sang kênh khác (ví dụ #1 A0).
 
 ### 6.3 Ghi chú firmware
 - `Wire.begin(6, 7);` (nhãn SDA/SCL in trên ảnh pinout là GPIO8/9 mặc định: bỏ qua).
