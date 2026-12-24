@@ -23,6 +23,7 @@
 - **Không cần giả lập/test** trong repo lúc này.
 - **Context toàn dự án** (cơ khí, mạch, đề bài, brief báo cáo, ảnh) nằm ở `docs/context/`. Mục lục + bảng mâu thuẫn + lỗi code đã review: `docs/context/CONTEXT_INDEX.md`. Nguồn chuẩn theo chủ đề: nối chân → `MACH_DIEN_NOI_CHAN.md`; cơ khí/kế hoạch → `PROJECT_CONTEXT_ROBOT_ARM.md`; vật/khay → `DE_BAI_GAP_VAT.md`; báo cáo → `BRIEF_BAO_CAO_TINH_TOAN.md`. Chỗ context khác code: **code + mục 0 này đúng hơn**, trừ các mục ghi "CHƯA CHỐT" trong CONTEXT_INDEX mục 3 (hỏi Vinh).
 - **Cập nhật 19/12 — tay master ĐÃ IN, LẮP VÀ NỐI XONG** (Vinh): 5 chiết áp WH148 B10K trục 15 mm, công tắc gạt 3 chân trên hộp ở đế, header 1×8 ở vách bên hộp, cáp 8 sợi về mạch 2 (2 × ADS1115) trong hộp, 4 dây I2C sang ESP32. **Chưa cấp điện thử lần nào.** Trình tự bắt buộc: thử I2C chỉ với USB (việc 6, mục 7) → đạt rồi mới cắm 12 V. STL và script Fusion: `D:\Robot arm\in master\`, `docs/context/hinh/src/fusion_mimic_v4.py`.
+- **Gripper mềm (Vinh chốt 24/12, sau khi test):** (1) **gripper thổi v4** — màng bóng dạng ống lót trong vành Ø56, **thổi** khí vào để kẹp; (2) **gripper bã cà phê v5** — lõi + vỏ ngoài Ø68, **hút** để kẹp, bã phải **sấy khô** (bã ẩm vón cục, khó gắp lần sau). (3) **Gripper cánh hoa v4** thay origami magic ball: đang in, **chưa chốt**. Bỏ origami. Hình: `docs/context/hinh/07_…`, `08_…`; script Fusion: `docs/context/hinh/src/fusion_blow_gripper_v4.py`, `fusion_jamming_v5.py`. **Chưa có việc cho coder:** gripper thổi cần khí dương, mạch hiện chỉ hút; chờ Vinh quyết cách cấp khí.
 - **Phần cứng tay master đã chốt trong `MACH_DIEN_NOI_CHAN.md` mục 6:** 2 × ADS1115 (0x48, 0x49) trên I2C GPIO6 (SDA) / GPIO7 (SCL) của chính ESP32 này. **Cập nhật 14/12: 2 ADS nằm trên MẠCH 2 trong hộp** (cạnh mạch 1, nối 4 dây ngắn); tay master nối về hộp bằng **cáp 8 sợi** (3V3, GND, J1–J5, SW). Sơ đồ mới: `docs/context/hinh/03_mach_tay_master_v2.png`. Không dùng ESP32 thứ hai, không ESP-NOW. Câu 2 ở mục 7 vì vậy đã có lời đáp về phần cứng; còn lại là đọc trong firmware hay app tính (chưa chốt).
 
 ## 1. Repo và GitHub
@@ -357,6 +358,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+
+- 2026-12-24 — head — Vinh chốt gripper thổi v4 và bã cà phê v5 sau khi test; bỏ origami, cánh hoa v4 đang in. Đưa script + hình vào `docs/context/hinh/`
 
 - 2026-12-23 — coder — Vinh: **bật lại đế J1 tay master** (`MASTER["j1"] = True`) để thử bước 0 tìm nguồn nhiễu đế (rút các khớp khác, so có / không 12 V). J5 vẫn tắt. Chưa thử trên tay thật
 

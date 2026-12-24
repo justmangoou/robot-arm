@@ -22,6 +22,8 @@
 | `…/hinh/06_mach2_tren_sau_v3.webp` | Vinh tự vẽ | **Mạch 2 hiện hành**: board 5×7 đặt dọc 18 cột × 24 hàng, mặt trên + mặt hàn; không tụ, không điện trở; 4 dây sang mạch 1 ở cột 17 hàng 0–3; cáp 8 sợi hàn ở hàng 19 cột 8–15 | 14/12 |
 | `…/hinh/src/fusion_mach2.py` | head | Script Fusion dựng mạch 2 trong `hop` theo hình 06 v3 (xoay 180°, cáp hàng 19 ra khe vách phải) | 14/12 |
 | `…/hinh/src/fusion_mimic_v4.py` | head | Script Fusion tay mimic v4: bản 1:2 gọn của tay lớn (đế tròn Ø90 + hộp công tắc lỗ 19,3 × 13,3 + cửa JST 8P, khâu đặc, tay cầm Ø18 × 30); 6 part De, Joint 1–5; chiết áp bắt kiểu v2cd; chốt chặn cứng sớm ~3° so với tay lớn (J2 −120/+68, J3 ±107, J4 −27); chừa 3 mm quanh chân chiết áp trên cả tầm quay; hàm check / sweep / assembly / limits | 15/12 |
+| `…/hinh/07_gripper_thoi_v4.png`, `src/fusion_blow_gripper_v4.py` | head | **Gripper thổi v4 (chốt)**: hình ngoài + mặt cắt, script dựng 1 khối PETG. Script gọi thêm `_blow_v3`, `_petal_v3`, `_petal_tpu`, `_petal`, `_star`, `fusion_fillet_lib`, `_jamming_v5` (thư viện hàm, không phải bản dùng) | 24/12 |
+| `…/hinh/08_gripper_ca_phe_v5.png`, `src/fusion_jamming_v5.py` | head | **Gripper bã cà phê v5 (chốt)**: lõi + vỏ ngoài, snap chồng snap; gọi thêm `fusion_jamming.py` | 24/12 |
 | `Đề bài/DE_BAI_GAP_VAT.md` | Claude claude.ai | Đề bài: 5 vật, 2 khay, 2 mức (2 mm / 1 mm mỗi bên), tọa độ lỗ (tham số), độ cao, góc xoay cho phép | 14/12 |
 
 ## 2. Repo GitHub `justmangoou/robot-arm` (nhánh `main`, commit mới nhất `54258c4`, 14/12)
