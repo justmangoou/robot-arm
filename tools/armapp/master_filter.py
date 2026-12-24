@@ -172,7 +172,7 @@ class BaseRatio:
 # kMasterChannels). If the master's wires are plugged into other inputs, settings.json
 # "master"."channel_map" says which input feeds each role (found by tools/master_pins.py), so
 # nothing has to be re-flashed.
-ADS_INPUTS = ["0x48 A3", "0x48 A2", "0x48 A1", "0x49 A3", "0x48 A0", "0x49 A2", "0x49 A1"]  # firmware kMasterChannels order (J4 on 0x49 A3 since 24/12)
+ADS_INPUTS = ["0x48 A3", "0x48 A2", "0x48 A1", "0x49 A2", "0x48 A0", "0x49 A1", "0x49 A3"]  # firmware kMasterChannels order (rewired 24/12)
 ROLES = ["J1", "J2", "J3", "J4", "J5", "công tắc", "vref"]
 DEFAULT_MAP = list(range(7))
 

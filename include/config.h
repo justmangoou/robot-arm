@@ -137,16 +137,16 @@ constexpr uint8_t kDiffA1A3 = 2;
 //  Wiring as built (all single-ended). Ready but NOT wired (23/12, Vinh kept the old wiring): base
 //  pot read differentially at the pot, against the shared-GND noise. To use it, move the base wiper
 //  to 0x49 A0, solder sense wires from the pot's own GND pin -> 0x49 A1 and 3V3 pin -> 0x49 A3, and
-//  change J1 to {0x49, kDiffA0A1} and the last line to {0x49, kDiffA1A3} (span, ~ -26400); J4 must then move off 0x49 A3 (24/12 it is there). The app
+//  change J1 to {0x49, kDiffA0A1} and the last line to {0x49, kDiffA1A3} (span, ~ -26400); J4 and the switch must then move off 0x49 A2 / A1 (24/12 they are there). The app
 //  (master_filter.BaseRatio) then takes J1 / span by itself; with the old wiring it leaves J1 alone.
 constexpr MasterChannel kMasterChannels[] = {
     {0x48, kSingle(3)},  // J1 base pot
     {0x48, kSingle(2)},  // J2 shoulder pot
     {0x48, kSingle(1)},  // J3 elbow pot
-    {0x49, kSingle(3)},  // J4 wrist pot (moved from #1 A0 to #2 A3 by Vinh, 24/12)
+    {0x49, kSingle(2)},  // J4 wrist pot (moved to #2 A2 by Vinh, 24/12)
     {0x48, kSingle(0)},  // J5 gripper turn pot: input now empty (not used by the app, 23/12)
-    {0x49, kSingle(2)},  // suction switch: ~3.3 V = suck, ~0 V = release
-    {0x49, kSingle(1)},  // 3V3 (optional, for drift correction; reads ~0 if not wired)
+    {0x49, kSingle(1)},  // suction switch: ~3.3 V = suck, ~0 V = release (moved to #2 A1, 24/12)
+    {0x49, kSingle(3)},  // 3V3 (optional, for drift correction; reads ~0 if not wired): input empty
 };
 constexpr int kMasterNumChannels = sizeof(kMasterChannels) / sizeof(kMasterChannels[0]);
 // Where module #1 (written 0x48 above) is looked for when 0x48 does not answer. Its ADDR pin should
