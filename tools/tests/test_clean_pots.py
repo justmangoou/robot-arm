@@ -39,6 +39,15 @@ class CleanPotsTest(unittest.TestCase):
         for v in out:
             self.assertAlmostEqual(v, 10000 + 60 * D, delta=D)
 
+    def test_grainy_pot_still_follows(self):
+        # J3 on 25/12: ~0.3-0.5 deg of grain all the time; it must not be held for that
+        c = CleanPots()
+        grain = [0, 45, -30, 40, -45, 10, 35, -40]
+        rows = [[round(10000 + min(60, max(0, i - 50) * 1.2) * D) + grain[i % 8]] * 5 for i in range(150)]
+        out = feed(c, rows)
+        self.assertFalse(any(c.noisy))
+        self.assertAlmostEqual(out[2], 10000 + 60 * D, delta=1.5 * D)
+
     def test_failed_reading_is_ignored(self):
         c = CleanPots()
         feed(c, [[10000] * 5] * 20)

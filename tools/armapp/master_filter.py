@@ -144,7 +144,9 @@ class CleanPots:
         self.filt = MasterFilter(n)
         if not strong_base:
             self.filt.ch[0] = PotFilter()
-        self.gates = [NoiseGate() for _ in range(n)]
+        # Only jumps and real raggedness hold a joint; steady grain (J3, 25/12: ~0.35 deg) is the
+        # filter's job, else the joint would be held nearly all the time.
+        self.gates = [NoiseGate(rough_deg=1.2) for _ in range(n)]
         self.out = [None] * n
 
     @property
