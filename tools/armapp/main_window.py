@@ -21,6 +21,7 @@ from . import kinematics as k
 from . import settings as cfg
 from . import theme
 from .link import Link
+from .calib_meas import CalibMeasure
 from .master_mode import JOINTS as MASTER_JOINTS, MasterMode
 from .views import SideView, TopView
 
@@ -444,6 +445,8 @@ class MainWindow(QMainWindow):
         right.addWidget(self.auto.card())
         right.addWidget(self._pump_card())
         right.addWidget(self._pad_card())
+        self.calib_meas = CalibMeasure(self)
+        right.addWidget(self.calib_meas.card())
         right.addWidget(self._log_card())
         right.addStretch(1)
         # master arm section on the same page, at the top, shown while master mode is on: its control
