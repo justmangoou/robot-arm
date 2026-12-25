@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_board import find_port, use_port  # noqa: E402
+from armapp.master_board import find_port, is_adc, use_port  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 from armapp.main_window import MASTER  # noqa: E402
 
@@ -32,7 +32,7 @@ USE_J1 = MASTER.get("j1", True)  # False: the master's base pot is not used (too
 UNUSED = {i for i, on in ((0, USE_J1), (4, USE_J5)) if not on}
 from armapp.pin_finder import PinFinder  # noqa: E402
 from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
-from armapp.master_filter import (COUNTS_PER_DEG, MasterFilter, ADS_INPUTS, apply_map, channel_map,  # noqa: E402
+from armapp.master_filter import (COUNTS_PER_DEG, CleanPots, ADS_INPUTS, apply_map, channel_map,  # noqa: E402
                                   explain_bus, master_deg, BaseRatio)
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
@@ -227,7 +227,7 @@ class Sim(QWidget):
         self.embedded = link is not None
         self.link = link if link is not None else Link(port)
         self.buf = b""
-        self.filt = MasterFilter()
+        self.filt = CleanPots(strong_base=not is_adc(port))
         self.ratio = BaseRatio()
         self.counts = [None] * 5   # filtered
         self.sw = None
@@ -582,7 +582,8 @@ class Sim(QWidget):
                 self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], None, None, "KHÔNG DÙNG (tạm bỏ: nhiễu)")
                 colors[f"J{i + 1}"] = COLORS[None]
                 continue
-            self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], wch.value, wch.state, wch.why)
+            self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], wch.value, wch.state,
+                                wch.why + (" · đang giữ nguyên" if self.filt.noisy[i] else ""))
             colors[f"J{i + 1}"] = COLORS.get(wch.state, COLORS[None])
         self.side.colors = colors
         self.dial_b.color = colors["J1"]

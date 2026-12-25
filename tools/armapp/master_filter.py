@@ -134,6 +134,39 @@ class NoiseGate:
             self.recovered = True
 
 
+class CleanPots:
+    """Filter + noise gate for all pot channels, for the pot tools. A noisy channel keeps its last
+    output until it has been clean again for a while; the others go on. strong_base: the slower J1
+    filter for the ADS1115 wiring; on the 30-pin ESP32 J1 is quiet (25/12: 0.3 deg) and the normal
+    one holds it still with 0.12 s lag instead of 0.6 s."""
+
+    def __init__(self, n=5, strong_base=False):
+        self.filt = MasterFilter(n)
+        if not strong_base:
+            self.filt.ch[0] = PotFilter()
+        self.gates = [NoiseGate() for _ in range(n)]
+        self.out = [None] * n
+
+    @property
+    def noisy(self):
+        return [g.noisy for g in self.gates]
+
+    def reset(self):
+        self.filt.reset()
+        for g in self.gates:
+            g.reset()
+        self.out = [None] * len(self.out)
+
+    def feed(self, counts, t):
+        for i, (f, g, v) in enumerate(zip(self.filt.ch, self.gates, counts)):
+            g.feed(v, t)
+            if g.recovered:
+                f.reset()
+            if not g.noisy or self.out[i] is None:
+                self.out[i] = f.feed(v, t)
+        return list(self.out)
+
+
 # ---------- base pot, ratiometric (firmware: J1 = wiper - pot GND, vref = pot GND - pot 3V3) ----------
 SPAN_OK = (20000, 30000)  # counts: -vref in this band = the sense wires are there (~3.3 V = 26400)
 SPAN_SMOOTH_S = 0.5       # s: the span changes slowly; smoothing it keeps its noise out of J1

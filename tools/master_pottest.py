@@ -22,10 +22,10 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, Q
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_board import find_port, use_port  # noqa: E402
+from armapp.master_board import find_port, is_adc, use_port  # noqa: E402
 from armapp import pot_test as pt  # noqa: E402
 from armapp.joint_watch import COLORS, JointWatch  # noqa: E402
-from armapp.master_filter import ADS_INPUTS, SOURCE, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.master_filter import ADS_INPUTS, SOURCE, CleanPots, apply_map, channel_map, explain_bus  # noqa: E402
 from armapp.main_window import MASTER  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 
@@ -43,8 +43,9 @@ class Trace(QWidget):
         self.pts = collections.deque()
         self.setMinimumSize(500, 220)
 
-    def add(self, t, v):
-        self.pts.append((t, v))
+    def add(self, t, v, clean=None):
+        """clean: the filtered value, None = draw the raw line only."""
+        self.pts.append((t, v, clean))
         while self.pts and t - self.pts[0][0] > TRACE_S:
             self.pts.popleft()
 
@@ -60,7 +61,7 @@ class Trace(QWidget):
             p.setPen(QColor("#6e7681"))
             p.drawText(self.rect(), Qt.AlignCenter, "chưa có số đo")
             return
-        vs = [v for _, v in self.pts]
+        vs = [v for _, v, _ in self.pts]
         lo, hi = min(vs), max(vs)
         need = 4 * pt.COUNTS_PER_DEG
         if hi - lo < need:
@@ -78,10 +79,16 @@ class Trace(QWidget):
                 p.setPen(QPen(QColor("#ff7b72"), 1, Qt.DashLine))
                 y = xy(t1, rail).y()
                 p.drawLine(0, int(y), w, int(y))
-        p.setPen(QPen(QColor("#58a6ff"), 1.5))
-        pts = [xy(t, v) for t, v in self.pts]
+        both = self.pts[-1][2] is not None
+        p.setPen(QPen(QColor("#4b5563" if both else "#58a6ff"), 1.5))
+        pts = [xy(t, v) for t, v, _ in self.pts]
         for a, b in zip(pts, pts[1:]):
             p.drawLine(a, b)
+        if both:
+            p.setPen(QPen(QColor("#3fb950"), 2.5))
+            pts = [xy(t, c) for t, _, c in self.pts if c is not None]
+            for a, b in zip(pts, pts[1:]):
+                p.drawLine(a, b)
         p.setPen(QColor("#8b949e"))
         p.drawText(6, 16, f"{hi / pt.FULL * 3.3:.3f} V")
         p.drawText(6, h - 6, f"{lo / pt.FULL * 3.3:.3f} V   (cao {pt.deg(hi - lo):.1f}°, {TRACE_S:.0f} s gần nhất)")
@@ -101,6 +108,8 @@ class PotTester(QWidget):
         self.err = ""
         self.row = [None] * 7
         self.watch = [JointWatch() for _ in range(6)]
+        self.clean = CleanPots(strong_base=not is_adc(port))
+        self.cleaned = [None] * 5
         self.test = pt.PotTest()
         self.sel = 0
         self.results = {}                # role -> (verdict, time text)
@@ -156,6 +165,13 @@ class PotTester(QWidget):
         btns = QHBoxLayout()
         for b in (self.b_start, self.b_done, self.b_stop, self.b_next):
             btns.addWidget(b)
+        self.b_filter = QPushButton("Lọc nhiễu: BẬT")
+        self.b_filter.setCheckable(True)
+        self.b_filter.setChecked(True)
+        self.b_filter.setToolTip("Xanh lá = sau lọc, xám = số thô. Bài test ĐẠT / HỎNG luôn chấm trên số thô, "
+                                 "để không che lỗi dây.")
+        self.b_filter.toggled.connect(self.set_filter)
+        btns.addWidget(self.b_filter)
         btns.addStretch()
         btns.addWidget(b_restart)
         btns.addWidget(b_sim)
@@ -207,6 +223,10 @@ class PotTester(QWidget):
         self.choose(0)
         self.timer = QTimer(self, interval=30, timeout=self.poll)
         self.timer.start()
+
+    def set_filter(self, on):
+        self.b_filter.setText("Lọc nhiễu: " + ("BẬT" if on else "TẮT"))
+        self.trace.clear()
 
     # ---------- test flow ----------
 
@@ -311,6 +331,7 @@ class PotTester(QWidget):
         self.err = ""
         self.last_ok = 0.0
         self.last_ask = time.monotonic()
+        self.clean.reset()
         self.row = [None] * 7
         self.watch = [JointWatch() for _ in range(6)]
         self.stop()
@@ -345,9 +366,11 @@ class PotTester(QWidget):
             self.row = apply_map(vals, self.cmap)
             for r in range(6):
                 self.watch[r].feed(self.row[r], now)
+            self.cleaned = self.clean.feed(self.row[:5], now)
             v = self.row[self.sel]
             if v is not None and v >= 0:
-                self.trace.add(now, v)
+                show = self.b_filter.isChecked() and self.sel < 5
+                self.trace.add(now, v, self.cleaned[self.sel] if show else None)
             self.test.feed(self.row, now)
         if self.test.running and self.test.tick(now):
             self.finished()
@@ -392,7 +415,7 @@ class PotTester(QWidget):
         else:
             w = self.watch[self.sel]
             self.live.setText(f"{NAMES[self.sel]}: {v:6d}  =  {v / pt.FULL * 3.3:5.3f} V   "
-                              f"(rung 2 s gần nhất: {w.rough:.2f}°, gai: {w.spikes})")
+                              f"(rung 2 s gần nhất: {w.rough:.2f}°, gai: {w.spikes})" + self.clean_text())
         for r, (_, _, volt, st, why, res) in enumerate(self.rows):
             if r in SKIP:
                 st.setText("KHÔNG DÙNG")
@@ -416,6 +439,13 @@ class PotTester(QWidget):
             res.setText(f"{pt.VERDICT_TEXT[vv]}  {when}" if vv else "chưa test")
             res.setStyleSheet(f"color:{pt.VERDICT_COLOR[vv]};font-weight:bold")
         self.trace.update()
+
+    def clean_text(self):
+        if not self.b_filter.isChecked() or self.sel >= 5 or self.cleaned[self.sel] is None:
+            return ""
+        c = self.cleaned[self.sel]
+        return f"   SAU LỌC: {c / pt.FULL * 3.3:5.3f} V" + (
+            "  ĐANG NHIỄU: giữ nguyên số" if self.clean.noisy[self.sel] else "")
 
     def closeEvent(self, e):
         self.link.close()
