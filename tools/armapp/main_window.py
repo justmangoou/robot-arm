@@ -969,7 +969,7 @@ class MainWindow(QMainWindow):
         self.master_msg.setText(m.msg)
         set_obj(self.master_msg, "bad" if m.bad else "note")
         v = m.switch_volts()
-        self.master_sw.setText("Công tắc: –" if v is None else
+        self.master_sw.setText("Công tắc: NHẢ (không có tín hiệu)" if v is None or m.cut else
                                f"Công tắc: {'HÚT' if v > 2.0 else 'NHẢ' if v < 1.0 else 'lưng chừng'}")
         if m.moving:  # sliders and drawing follow the planned pose
             for n in MASTER_JOINTS:

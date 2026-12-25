@@ -591,11 +591,11 @@ class Sim(QWidget):
         self.dial_5.color = colors["J5"]
         sw = self.sw if alive else None
         if sw is None or sw < 0:
-            st, why = None, "không có dữ liệu"
+            st, why = "NHẢ", "TẮT (không có tín hiệu)"
         elif sw * VOLT > 2.8:
-            st, why = "HÚT", "≈ 0 V (đã đảo chiều)" if SWITCH_FLIP else "≈ 3,3 V"
+            st, why = "HÚT", "BẬT, ≈ 0 V (đã đảo chiều)" if SWITCH_FLIP else "BẬT, ≈ 3,3 V"
         elif sw * VOLT < 0.5:
-            st, why = "NHẢ", "≈ 3,3 V (đã đảo chiều)" if SWITCH_FLIP else "≈ 0 V"
+            st, why = "NHẢ", "TẮT, ≈ 3,3 V (đã đảo chiều)" if SWITCH_FLIP else "TẮT (không có tín hiệu, 0 V)"
         else:
             st, why = FAULT, f"{sw * VOLT:.2f} V: công tắc chỉ có 0 V hoặc 3,3 V → dây công tắc sai / đang là chiết áp"
         COLORS.setdefault("HÚT", "#ffa657")
@@ -615,10 +615,9 @@ class Sim(QWidget):
             self.status.setText("● Mất tín hiệu tay master: "
                                 + (self.err if now - self.err_t < 3 else "bấm \"Khởi động lại kết nối\"") + i2c)
         self.status.setStyleSheet("color:#3fb950" if ok and not self.link.status() else "color:#ff7b72")
-        if self.sw is not None:
-            suck = self.sw * VOLT > 2.0
-            self.sw_l.setText("Công tắc: HÚT" if suck else "Công tắc: NHẢ")
-            self.sw_l.setStyleSheet("color:#ffa657" if suck else "color:#3fb950")
+        suck = ok and self.sw is not None and self.sw * VOLT > 2.0  # no signal = off
+        self.sw_l.setText("Công tắc: HÚT" if suck else "Công tắc: NHẢ")
+        self.sw_l.setStyleSheet("color:#ffa657" if suck else "color:#3fb950")
         big = self.big_now()
         self.side.big = big[1:4] if big else None
         self.side.home = [s.value() for s in self.home_spin[1:4]]
