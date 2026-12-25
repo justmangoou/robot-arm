@@ -9,7 +9,8 @@ per-joint offset and scale can be fitted from it later.
 Measured angles, as the phone reads them:
   upper arm: from vertical, + = leaning forward (towards where the tip is), - = leaning back
   forearm:   from horizontal (it is near level in these poses), + = the wrist end higher than the elbow
-  cup face:  from horizontal, + = the outer edge (away from the base) lower, - = higher
+  tool body: side of the tool housing from vertical, + = bottom end in towards the base, - = out
+             (0 = cup face level; m = real tool direction - 180)
 Stored "tilt" = the model's values in that same convention: [a1, 90 - (a1 + a2), 0].
 """
 from __future__ import annotations
@@ -24,6 +25,9 @@ from . import settings as cfg
 
 MARGIN = 8.0      # deg: presets keep every joint this far from its limits
 INSET = 0.2       # presets sit this share of the reachable span in from its ends
+MERGE = 4.0       # deg of a1+a2: measured poses this close are averaged into one correction
+NEAR = 3.0        # existing wrist points this close to a measured pose are replaced by it
+SPREAD = 20.0     # existing wrist points up to this far outside the measured poses get the edge correction
 POSES = [("A", "thấp, gần"), ("B", "thấp, xa"), ("C", "cao, gần"), ("D", "cao, xa")]
 
 
@@ -88,11 +92,11 @@ class CalibMeasure:
         lay.addWidget(label(
             "Dấu: tay trên so với phương thẳng đứng, + = nghiêng về phía trước (phía đầu hút), − = ngả ra sau. "
             "Cẳng tay so với mặt ngang, + = đầu cổ tay cao hơn khuỷu, − = thấp hơn. "
-            "Mặt núm hút so với mặt ngang, + = mép xa đế thấp hơn, − = mép xa đế cao hơn.", "note", wrap=True))
+            "Thân đầu hút so với phương thẳng đứng (0 = song song), + = đầu dưới lệch vào gần đế, − = lệch ra xa đế.", "note", wrap=True))
         g = QGridLayout()
         g.setHorizontalSpacing(10)
         for col, t in enumerate(["", "Tính toán (nếu tay máy đúng)", "Tay trên đo được (so với đứng)",
-                                 "Cẳng tay đo được (so với ngang)", "Mặt núm hút đo được"]):
+                                 "Cẳng tay đo được (so với ngang)", "Thân đầu hút đo được (so với đứng)"]):
             g.addWidget(label(t, "note"), 0, col)
         self.rows = {}
         saved = {m.get("name"): m for m in (w.s.get("calib_meas") or [])}
@@ -126,8 +130,14 @@ class CalibMeasure:
         lay.addWidget(gw)
         save = button("Lưu số đo")
         save.clicked.connect(self.save)
+        apply = button("Áp dụng: chỉnh cổ tay theo số đo đầu hút",
+                       tip="Dùng cột \"đầu hút\" của các tư thế đã đo để sửa bảng bù cổ tay, rồi xóa cột đó để đo lại kiểm tra")
+        apply.clicked.connect(self.apply)
+        undo = button("Hoàn tác lần áp dụng trước")
+        undo.clicked.connect(self.undo)
         self.msg = label("", "note", wrap=True)
-        lay.addWidget(hrow(save, 12, self.msg))
+        lay.addWidget(hrow(save, apply, undo))
+        lay.addWidget(self.msg)
         return c
 
     def go(self, name):
@@ -157,7 +167,7 @@ class CalibMeasure:
         sv, t = d["servo"], d["tilt"]
         self.rows[name][0].setText(
             f"Lệnh servo vai {sv[0]:.1f}°, khuỷu {sv[1]:.1f}°, cổ tay {sv[2]:.1f}° · đầu hút ({d['tip'][0]:.0f}, "
-            f"{d['tip'][1]:.0f}) mm\nTay trên {lean(t[0])} · cẳng tay {rise(t[1])} · mặt núm hút nằm ngang (0°)")
+            f"{d['tip'][1]:.0f}) mm\nTay trên {lean(t[0])} · cẳng tay {rise(t[1])} · thân đầu hút thẳng đứng (0°)")
 
     def save(self):
         w = self.w
@@ -175,3 +185,71 @@ class CalibMeasure:
         cfg.save_app(w.s)
         missing = [r["name"] for r in out if None in r["meas"] or "servo" not in r]
         self.msg.setText("Đã lưu." + (f" Còn thiếu: {', '.join(missing)}." if missing else " Đủ 4 tư thế."))
+
+    def apply(self):
+        """Fix the wrist correction table (Calib.wrist_pts, indexed by the forearm direction a1+a2)
+        from the measured tool lean. Measured tool m = real tool direction - 180 (- = bottom end
+        out, away from the base). The wrist servo is flipped (servo = ref - a3), so turning the tool
+        back by m needs trim += m. Poses whose a1+a2 are within MERGE deg are averaged."""
+        self.save()
+        w = self.w
+        meas = []
+        for r in w.s.get("calib_meas") or []:
+            m = r.get("meas") or [None] * 3
+            if m[2] is None or "tilt" not in r:
+                continue
+            meas.append((90.0 - r["tilt"][1], m[2], r["name"]))
+        if not meas:
+            self.msg.setText("Chưa có số đo đầu hút nào để áp dụng.")
+            return
+        meas.sort()
+        groups = []
+        for a12, m, n in meas:
+            if groups and a12 - groups[-1][0][-1] <= MERGE:
+                groups[-1][0].append(a12)
+                groups[-1][1].append(m)
+                groups[-1][2].append(n)
+            else:
+                groups.append(([a12], [m], [n]))
+        corr = [(sum(a) / len(a), sum(m) / len(m), "+".join(n)) for a, m, n in groups]
+        cal = w.cal
+        before = [list(p) for p in cal.wrist_pts]
+        base = [list(p) for p in before] or [[0.0, cal.trim.get("wrist", 0.0)]]
+        old = k.Calib(cal.upright, cal.trim, cal.flip, base)
+        lo, hi = corr[0][0] - SPREAD, corr[-1][0] + SPREAD
+
+        def fix(a12):
+            if len(corr) == 1 or a12 <= corr[0][0]:
+                return corr[0][1]
+            for (x0, y0, _), (x1, y1, _) in zip(corr, corr[1:]):
+                if a12 <= x1:
+                    return y0 + (y1 - y0) * (a12 - x0) / (x1 - x0)
+            return corr[-1][1]
+
+        pts = [[p[0], p[1] + (fix(p[0]) if lo <= p[0] <= hi else 0.0)] for p in base
+               if all(abs(p[0] - c[0]) > NEAR for c in corr)]
+        pts += [[round(a, 1), old.trim_at(a) + m] for a, m, _ in corr]
+        pts = sorted([round(a, 1), round(t, 3)] for a, t in pts)
+        w.s["wrist_cal_prev"] = before
+        cal.wrist_pts[:] = pts
+        w.s["wrist_cal"] = cal.wrist_pts
+        for name, _ in POSES:  # tool column measured again after the fix
+            self.rows[name][1][2].setValue(-180.1)
+        self.save()
+        w.draw()
+        self.msg.setText("Đã chỉnh bảng bù cổ tay theo " + ", ".join(f"{n} ({m:+.1f}°)" for _, m, n in corr)
+                         + ". Đi lại từng tư thế, chỉ đo lại THÂN ĐẦU HÚT, gõ vào cột đó, Lưu. Còn lệch thì Áp dụng lần nữa; "
+                         "lệch nhiều hơn trước thì bấm Hoàn tác.")
+
+    def undo(self):
+        w = self.w
+        prev = w.s.get("wrist_cal_prev")
+        if prev is None:
+            self.msg.setText("Không có lần áp dụng nào để hoàn tác.")
+            return
+        w.cal.wrist_pts[:] = [list(p) for p in prev]
+        w.s["wrist_cal"] = w.cal.wrist_pts
+        w.s.pop("wrist_cal_prev", None)
+        cfg.save_app(w.s)
+        w.draw()
+        self.msg.setText("Đã trả bảng bù cổ tay về như trước lần áp dụng.")
