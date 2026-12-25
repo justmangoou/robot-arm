@@ -862,8 +862,9 @@ class MainWindow(QMainWindow):
         c.add(gw)
         c.add(label("Khi bật TAY MASTER: tay master lái vai / khuỷu / cổ tay; tay cầm chỉ còn cần phải (đế), "
                     "LB / RB (J5), A / B (hút / nhả), LT (chậm), View (DỪNG, tắt tay master).", "note", wrap=True))
-        if not self.pad.available:
-            c.add(label("Không tải được XInput trên máy này.", "bad"))
+        c.add(label("Tay cầm PS4 cũng dùng được khi không cắm Xbox (cắm cả hai thì Xbox được ưu tiên): "
+                    "✕ = A, ○ = B, □ = X, △ = Y, L1 / R1 = LB / RB, L2 / R2 = LT / RT, "
+                    "SHARE = View, OPTIONS = Menu.", "note", wrap=True))
         return c
 
     def _master_card(self):
@@ -2108,12 +2109,12 @@ class MainWindow(QMainWindow):
         dt = min(0.05, now - self.pad_t)
         self.pad_t = now
         st = self.pad_source()
-        was = self.pad_state.connected
+        was, was_name = self.pad_state.connected, self.pad_state.name
         self.pad_state = st
-        if st.connected != was:
-            self.pad_state_l.setText("đã kết nối" if st.connected else "chưa thấy tay cầm")
+        if st.connected != was or st.name != was_name:
+            self.pad_state_l.setText(f"đã kết nối {st.name}".rstrip() if st.connected else "chưa thấy tay cầm")
             set_obj(self.pad_state_l, "good" if st.connected else "note")
-            self.pad_label.setText("Tay cầm: đã kết nối" if st.connected else "Tay cầm: chưa thấy")
+            self.pad_label.setText(f"Tay cầm {st.name}: đã kết nối" if st.connected else "Tay cầm: chưa thấy")
             set_obj(self.pad_label, "statusOn" if st.connected else "status")
             if was and not st.connected and (self.pad_arm or self.pad_base or self.pad_j5 is not None):
                 self._pad_finish(send_final=False)
