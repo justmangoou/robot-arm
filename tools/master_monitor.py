@@ -17,7 +17,8 @@ from PySide6.QtGui import QColor, QFont, QPainter
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
 from armapp.master_board import find_port, use_port  # noqa: E402
-from armapp.master_filter import COUNTS_PER_DEG, BaseRatio, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.master_filter import (COUNTS_PER_DEG, BaseRatio, MasterFilter, apply_map, channel_map,  # noqa: E402
+                                  explain_bus, switch_counts)
 from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QPushButton, QWidget,
                                QHBoxLayout, QVBoxLayout)
 
@@ -163,7 +164,7 @@ class Monitor(QWidget):
                     if f is not None:
                         self.fhist[i].append((now, f))
                 for i, v in enumerate(vals):
-                    if v < 0:
+                    if v < 0 and i != 5:  # switch: 0 V often reads -1, -2
                         continue
                     self.hist[i].append((now, v))
                     self.lo[i] = v if self.lo[i] is None else min(self.lo[i], v)
@@ -208,7 +209,7 @@ class Monitor(QWidget):
             bar.value, bar.lo, bar.hi = v, self.lo[i], self.hi[i]
             bar.update()
         if self.hist[5]:
-            v = self.hist[5][-1][1]
+            v = switch_counts(self.hist[5][-1][1])
             if v > 2.0 / VOLT:
                 self.sw.setText("Công tắc: HÚT")
                 self.sw.setStyleSheet("color:#ffa657")

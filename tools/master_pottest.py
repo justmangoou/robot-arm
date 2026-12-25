@@ -25,7 +25,8 @@ from armapp import settings as cfg  # noqa: E402
 from armapp.master_board import find_port, use_port  # noqa: E402
 from armapp import pot_test as pt  # noqa: E402
 from armapp.joint_watch import COLORS, JointWatch  # noqa: E402
-from armapp.master_filter import ADS_INPUTS, SOURCE, CleanPots, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.master_filter import (ADS_INPUTS, SOURCE, CleanPots, apply_map, channel_map, explain_bus,  # noqa: E402
+                                  switch_counts)
 from armapp.main_window import MASTER  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 
@@ -426,8 +427,10 @@ class PotTester(QWidget):
             x = self.row[r]
             volt.setText("–" if x is None or x < 0 else f"{x / pt.FULL * 3.3:5.3f} V")
             if r == 5:
-                state = None if x is None or x < 0 else ("HÚT" if x >= pt.SW_HIGH else "NHẢ" if x <= pt.SW_LOW
-                                                          else "LƯNG CHỪNG")
+                s = None if x is None else switch_counts(x)
+                volt.setText("–" if x is None else f"{max(0, x) / pt.FULL * 3.3:5.3f} V")
+                state = None if s is None else ("HÚT" if s >= pt.SW_HIGH else "NHẢ" if s <= pt.SW_LOW
+                                                else "LƯNG CHỪNG")
                 st.setText(state or "–")
                 st.setStyleSheet(f"color:{'#ff7b72' if state == 'LƯNG CHỪNG' else '#e6e6e6'}")
                 why.setText("")

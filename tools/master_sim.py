@@ -33,7 +33,7 @@ UNUSED = {i for i, on in ((0, USE_J1), (4, USE_J5)) if not on}
 from armapp.pin_finder import PinFinder  # noqa: E402
 from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
 from armapp.master_filter import (COUNTS_PER_DEG, CleanPots, ADS_INPUTS, apply_map, channel_map,  # noqa: E402
-                                  explain_bus, master_deg, BaseRatio)
+                                  explain_bus, master_deg, BaseRatio, SWITCH_FLIP, switch_counts)
 
 # Master arm lengths, mm (half of the big arm, docs/context: L1 57.5, L2 60, tip 58)
 M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
@@ -555,7 +555,7 @@ class Sim(QWidget):
                 vals = self.ratio.apply(apply_map(vals, self.cmap), now)  # base: ratiometric
                 self.last_ok = now
                 self.counts = self.filt.feed(vals[:5], now)
-                self.sw = vals[5]
+                self.sw = switch_counts(vals[5])
                 for wch, v in zip(self.watch, vals[:5]):
                     wch.feed(v, now)
                 continue
@@ -593,9 +593,9 @@ class Sim(QWidget):
         if sw is None or sw < 0:
             st, why = None, "không có dữ liệu"
         elif sw * VOLT > 2.8:
-            st, why = "HÚT", "≈ 3,3 V"
+            st, why = "HÚT", "≈ 0 V (đã đảo chiều)" if SWITCH_FLIP else "≈ 3,3 V"
         elif sw * VOLT < 0.5:
-            st, why = "NHẢ", "≈ 0 V"
+            st, why = "NHẢ", "≈ 3,3 V (đã đảo chiều)" if SWITCH_FLIP else "≈ 0 V"
         else:
             st, why = FAULT, f"{sw * VOLT:.2f} V: công tắc chỉ có 0 V hoặc 3,3 V → dây công tắc sai / đang là chiết áp"
         COLORS.setdefault("HÚT", "#ffa657")

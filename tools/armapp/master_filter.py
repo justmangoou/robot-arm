@@ -355,6 +355,13 @@ def apply_map(vals: list[int], cmap: list[int]) -> list[int]:
 VOLT = 4.096 / 32768      # volts per count (ADS1115, +-4.096 V range)
 SWITCH_ON_V = 2.0         # switch above this = suck
 SWITCH_OFF_V = 1.0        # below this = release; in between: keep the last state
+SWITCH_FLIP = True        # the switch sits the other way round in its box (Vinh 25/12): 0 V = suck, 3.3 V = release
+
+
+def switch_counts(raw: int, flip: bool | None = None) -> int:
+    """Raw switch reading -> counts where high = suck. 0 V often reads a hair below 0 (-1, -2)."""
+    v = max(0, raw)
+    return max(0, COUNTS_FULL - v) if (SWITCH_FLIP if flip is None else flip) else v
 
 
 def master_deg(counts, home_counts, home_deg, sign) -> tuple[list[float], list[float]]:

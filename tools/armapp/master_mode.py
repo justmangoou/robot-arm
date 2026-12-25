@@ -26,8 +26,8 @@ import time
 
 from . import kinematics as k
 from . import settings as cfg
-from .master_filter import (BASE_HOLD_DEG, BaseRatio, HOLD_DEG, SpikeTracker, SWITCH_OFF_V, SWITCH_ON_V, VOLT, apply_map, channel_map,
-                            master_deg)
+from .master_filter import (BASE_HOLD_DEG, BaseRatio, HOLD_DEG, SpikeTracker, SWITCH_OFF_V, SWITCH_ON_V, VOLT,
+                            apply_map, channel_map, master_deg, switch_counts)
 
 JOINTS = ("base", "shoulder", "elbow", "wrist", "gripper")  # = master J1..J5
 SERVOS = ("shoulder", "elbow", "wrist", "gripper")          # order of S0..S3 in "JS"
@@ -47,7 +47,7 @@ class MasterMode:
         self.msg = ""
         self.bad = False          # msg is a problem (shown red)
         self.counts = [None] * 5  # filtered, J1..J5
-        self.sw = None            # raw switch counts
+        self.sw = None            # switch counts, high = suck
         self.last_ok = 0.0        # time of the last valid "A" line
         self.err = None           # last "A ERR ..." since Start
         self.t_wait = 0.0
@@ -225,9 +225,8 @@ class MasterMode:
             return
         vals = self.ratio.apply(apply_map(vals, self.cmap), now)  # base: ratiometric
         self.counts = [f.feed(v, now) for f, v in zip(self.pots, vals)]
-        if vals[5] >= 0:
-            self.sw = vals[5]
         if all(c is not None for c in self.counts) and min(vals[:5]) >= 0:
+            self.sw = switch_counts(vals[5])  # -1 also means "failed", but then J4 (same module) fails too
             self.last_ok = now
 
     # ---------- control loop (main_window calls this every 20 ms) ----------
@@ -454,7 +453,7 @@ class MasterMode:
                 self.last_base_send = now
 
     def _switch(self, now):
-        """Suction from the switch: > SWITCH_ON_V suck, < SWITCH_OFF_V release, else keep; debounced."""
+        """Suction from the switch (after switch_counts): > SWITCH_ON_V suck, < SWITCH_OFF_V release, else keep; debounced."""
         v = self.switch_volts()
         if v is None:
             return
