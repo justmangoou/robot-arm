@@ -4,7 +4,7 @@
 
 ## 0. Quyết định đã chốt (2026-12-14)
 
-- **Bài thi:** 5 phút. ~~Điều khiển tay cầm Xbox~~ → **đổi 14/12 (Vinh chốt với head): điều khiển CHÍNH bằng tay master, Xbox là DỰ PHÒNG** (chỉ dùng khi master quá khó hoặc lỗi). **Không sửa gì cách điều khiển Xbox** (kể cả giữ song song), trừ phần bắt buộc do đổi servo J5 (việc 4).
+- **Bài thi:** 5 phút. ~~Điều khiển tay cầm Xbox~~ → **đổi 14/12 (Vinh chốt với head): điều khiển CHÍNH bằng tay master, Xbox là DỰ PHÒNG** (chỉ dùng khi master quá khó hoặc lỗi). **Không sửa gì cách điều khiển Xbox** (kể cả giữ song song), trừ phần bắt buộc do đổi servo J5 (việc 4). **Đổi 25/12 (Vinh): được sửa tay cầm Xbox cho mượt hơn và song song tốt hơn** (IK giữ nguyên cách điều khiển, đầu hút vẫn luôn song song).
 - **Tay master (chốt 14/12):**
   - Phần cứng: 5 chiết áp WH148 B10K (J1–J5) + 1 nút, qua 2 × ADS1115 trên GPIO6/7 (xem mục 0 dòng dưới, `docs/context/MACH_DIEN_NOI_CHAN.md` mục 6).
   - **ESP32 chỉ đọc ADC và gửi số đo lên app; app PC tính góc, lọc, giới hạn tốc độ và gửi `JS`/`B` như tay cầm.** Không viết vòng bắt chước trong firmware.
@@ -358,6 +358,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+
+- 2026-12-25 — coder — Vinh: **tay cầm Xbox mượt hơn** (IK vẫn `ik_exact`, đầu hút đúng 180° trong mô hình). Hai lỗi tìm bằng mô phỏng 50 Hz: (1) `_pad_sync` cho phép khớp tới `SYNC_VEL` × giới hạn servo (khuỷu 64 °/s) nhưng bước tay cầm chặn ở `PAD_JOINT_SPEED` 60 °/s → giữa đường bước hỏng, tay phanh về 0 rồi chạy lại; sửa: trần thêm `SYNC_STEP` × `PAD_JOINT_SPEED`. (2) Chạm giới hạn tầm với / độ cao khi đang nhanh → dừng khựng (tốc độ servo nhảy 40–60 °/s trong 1 lần gửi); sửa: `_pad_soft_limit` tìm quãng còn đi được theo x và z, giảm tốc trước (v ≤ √(2·a·d), `PAD_SOFT_ACC` 0,6, `PAD_SOFT_MARGIN` 0,3 mm), đặt trước bộ giới hạn gia tốc nên đổi hướng khi trượt dọc giới hạn cũng êm; tới giới hạn vẫn báo chữ. Kết quả mô phỏng (ra/vào, lên/xuống, chéo, Y/X, LT): thay đổi tốc độ servo mỗi lần gửi ≤ ~5 °/s (trước: tới 60), không còn dừng giữa đường, không còn rơi về `solve_ik_phi`. Chưa thử trên tay thật. Song song trên tay thật là chuyện hiệu chỉnh góc servo (bảng `wrist_cal` lệch 8–13° theo tư thế): chờ Vinh đo
 
 - 2026-12-24 — coder — Nút **"Về điều khiển Xbox"**: trong thẻ tay master của app (tắt chế độ master) và trong các cửa sổ `master_sim.py` / `master_pins.py` / `master_pottest.py` chạy riêng (đóng cửa sổ, mở `arm_app.py --port` cùng cổng; `master_link.to_arm_app`). Thử offscreen: bấm → tắt master, `MIMIC 0`. Các cửa sổ riêng chưa bấm thử
 

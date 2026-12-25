@@ -65,6 +65,9 @@ PAD_TRIM_REPEAT = 0.3   # s: held this long, the tool keeps turning at PAD_TRIM_
 # The board's servo limits (include/config.h, kServoCfg): max speed deg/s, acceleration deg/s^2
 SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0), "gripper": (90.0, 150.0)}  # = config.h
 SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leaving room to correct
+PAD_SOFT_MARGIN = 0.3   # mm: the pad brakes to a stop this far before a reach / height limit
+PAD_SOFT_ACC = 0.6      # that braking uses this share of the joints' deceleration (the limiter keeps up)
+SYNC_STEP = 0.9         # and at most this share of PAD_JOINT_SPEED, so a pad step never hits that cap
 # Master arm mode (tools/armapp/master_mode.py, HANDOFF task 5)
 MASTER = {
     "lost_s": 0.3,          # s without a valid "A" line (or an "A ERR"): stop where it is
@@ -2333,9 +2336,13 @@ class MainWindow(QMainWindow):
             phi += max(-turn, min(turn, a["want"] - phi))
         lo, hi = self.z_band()
         x0, z0 = a["x"], a["z"]
+        pushed = vx != 0 or vz != 0
         vx, vz = self._pad_sync(a, vx, vz, dt)
         if vx == 0 and vz == 0 and phi == a["phi"]:
-            if vphi == 0:
+            if pushed and a.get("V") == (0.0, 0.0):  # braked to a stop at a limit, stick still pushed
+                self._pad_hold()
+                self.ik(f"Tay cầm: tới giới hạn tầm với ở ({x0:.0f}, {z0:.0f}) mm", True)
+            elif vphi == 0:
                 self._pad_finish_arm()
             return
         # Straight-line moves: the target follows the stick exactly (x = in/out, z = up/down) and
@@ -2437,8 +2444,13 @@ class MainWindow(QMainWindow):
         carry = CARRY_ARM if self.carrying else 1.0  # holding a part: servos 10 % slower too
         for r, n in zip(rates(vx, vz), k.ARM):
             if abs(r) > 1e-9:
-                s = min(s, SYNC_VEL * SERVO_LIMITS[n][0] * carry / abs(r))
+                # also under the per-tick joint step of _pad_arm_step (PAD_JOINT_SPEED): asking more
+                # makes that step fail mid-move, the arm brakes to 0 and starts again (a jerk)
+                cap = min(SYNC_VEL * SERVO_LIMITS[n][0] * carry, SYNC_STEP * PAD_JOINT_SPEED)
+                s = min(s, cap / abs(r))
         vx, vz = vx * s, vz * s
+        # before the acceleration limit below, so braking for a limit is as smooth as any other change
+        vx, vz = self._pad_soft_limit(a, (vx, vz), kx, kz)
         r0, r1 = rates(*V), rates(vx, vz)
         f = 1.0
         for i, n in enumerate(k.ARM):
@@ -2467,6 +2479,49 @@ class MainWindow(QMainWindow):
             V = (0.0, 0.0)
         a["V"] = V
         return V
+
+    def _pad_soft_limit(self, a, V, kx, kz):
+        """Brake before a limit instead of hitting it: for x and z separately, find how far the tip
+        can still go that way (reach, joint ranges, J3 bend, height band) and cap the asked speed so
+        the joints can stop in that distance (v <= sqrt(2 a d)). A diagonal push still slides along
+        a limit: only the blocked axis slows down. V = the asked (x, z) speed."""
+        phi = a["phi"]
+        bend = 1 if a["q"][1] >= 0 else -1
+        r = list(self.ranges())
+        lo2, hi2 = r[1]
+        r[1] = (max(lo2, MIN_BEND), hi2) if bend > 0 else (lo2, min(hi2, -MIN_BEND))
+        lo, hi = self.z_band()
+        x0, z0 = a["x"], a["z"]
+
+        def ok(x, z):
+            return lo - 1e-6 <= z <= hi + 1e-6 and k.ik_exact((x, z), phi, bend, r) is not None
+
+        if not ok(x0, z0):  # off the exact solution already (fallback region): leave it alone
+            return V
+        out = list(V)
+        for i, (kk, v) in enumerate(((kx, V[0]), (kz, V[1]))):
+            if abs(v) < 1e-6:
+                continue
+            u = 1.0 if v > 0 else -1.0
+            acc = min((SERVO_LIMITS[n][1] * SYNC_ACC * PAD_SOFT_ACC / abs(kk[j])) for j, n in enumerate(k.ARM)
+                      if abs(kk[j]) > 1e-9) if any(abs(c) > 1e-9 for c in kk) else 1e9
+            need = v * v / (2 * acc) + PAD_SOFT_MARGIN + abs(v) * 0.02  # braking distance (+1 tick)
+
+            def at(d):
+                return (x0 + u * d, z0) if i == 0 else (x0, z0 + u * d)
+
+            if ok(*at(need)):
+                continue
+            d_lo, d_hi = 0.0, need
+            for _ in range(10):  # largest free distance that way
+                m = (d_lo + d_hi) / 2
+                if ok(*at(m)):
+                    d_lo = m
+                else:
+                    d_hi = m
+            room = max(0.0, d_lo - PAD_SOFT_MARGIN)
+            out[i] = u * min(abs(v), math.sqrt(2 * acc * room))
+        return tuple(out)
 
     def _pad_unbend(self, a, steps, phi, lo):
         """J3 (almost) straight: the stretched-out arm is a dead point where moving the tip even
