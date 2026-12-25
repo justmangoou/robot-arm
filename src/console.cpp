@@ -110,6 +110,8 @@ bool Console::runWord(const char *word) {
     base_.setZero();
   } else if (is("BSCALE")) {
     base_.printScale();
+  } else if (is("TUNE")) {
+    servos_.printTune();
   } else if (is("DB")) {
     servos_.printDeadband();
   } else if (is("BSPEED")) {
@@ -163,6 +165,22 @@ bool Console::runMove(const char *text) {
       return false;
     }
     base_.fixScale(commanded, real);
+    return true;
+  }
+
+  // TUNE DITHER <n> <deg>, TUNE LEAD <n> <deg>: try smoothness settings, not saved
+  if (strncmp(text, "TUNE ", 5) == 0) {
+    const char *p = text + 5;
+    int n;
+    float d;
+    if (strncmp(p, "DITHER ", 7) == 0 && takeJoint(p += 7, n) && parseDeg(p, d)) {
+      servos_.tuneDither(n, d);
+    } else if (strncmp(p, "LEAD ", 5) == 0 && takeJoint(p += 5, n) && parseDeg(p, d)) {
+      servos_.tuneLead(n, d);
+    } else {
+      return false;
+    }
+    servos_.printTune();
     return true;
   }
 
@@ -299,6 +317,7 @@ void Console::printHelp() const {
       "  LIM n a b  servo n limits a to b deg (0..180)\r\n"
       "  OFF [n]    servo n (or all) limp: no pulses until its next move\r\n"
       "  DB [n] d   set the deadband help for slow moves, servo n or all (0..2 deg)\r\n"
+      "  TUNE       smoothness: TUNE DITHER n d, TUNE LEAD n d (not saved)\r\n"
       "Info\r\n"
       "  P          positions\r\n"
       "Base setup\r\n"

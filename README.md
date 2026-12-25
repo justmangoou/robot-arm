@@ -65,6 +65,7 @@ Open `pio device monitor`, type a command and press Enter. `?` lists them all wi
 | `Z` | this base position is 0 |
 | `BSPEED [v]`, `BFIX c r`, `BSCALE [k]` | base speed / step scale |
 | `LIM n a b`, `SETHOME`, `SETREACH`, `DB` | servo setup (saved) |
+| `TUNE`, `TUNE DITHER n d`, `TUNE LEAD n d` | try smoothness settings (not saved; defaults in `config.h`) |
 | `MIMIC 1` / `MIMIC 0` | master arm: send `A j1 j2 j3 j4 j5 sw vref` (raw ADC counts, -1 = failed) every 20 ms / stop. `A ERR 0x48` = that module does not answer |
 | `I2C` | list the I2C addresses that answer on GPIO6/7 (should be `I2C 0x48 0x49`) |
 | `?` | help |

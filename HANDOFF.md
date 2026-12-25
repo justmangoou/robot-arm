@@ -83,7 +83,7 @@
 - Dừng: `X` · `OFF [n]`
 - Đọc: `P` · `?`
 - Đế: `Z` · `BSPEED` · `BSCALE` · `BFIX c r`
-- Servo: `LIM n a b` · `SETHOME [n d]` · `SETREACH [n d]` · `DB [n] d`
+- Servo: `LIM n a b` · `SETHOME [n d]` · `SETREACH [n d]` · `DB [n] d` · `TUNE [DITHER|LEAD n d]` (thử, không lưu)
 
 **Nguyên tắc an toàn (giữ nguyên):**
 - Servo không nhận xung cho tới lệnh đầu tiên.
@@ -99,6 +99,7 @@
 | `armapp/kinematics.py` | Hình học, `chain`, `tool_dir` (= a1+a2+a3+90; 180 = chúi thẳng xuống), `ik_exact`, `solve_ik`, `workspace`, `default_pose`. `L4` đọc lúc chạy (là setting). |
 | `armapp/autopick.py` | Dạy và chạy lại gắp-đặt 5 vật (`tru`, `vuong`, `luc`, `tam`, `trung`) |
 | `armapp/gamepad.py`, `link.py`, `views.py`, `theme.py`, `settings.py` | Tay cầm Xbox, serial, hình mô phỏng, giao diện, cài đặt |
+| `tools/shake_cam.py` | Đo độ rung tay máy bằng RealSense D435i, lớp phủ trực tiếp |
 | `settings.json` (gốc repo) | **Cài đặt + hiệu chỉnh của tay máy thật** (từ `ec83e8d`; trước đó ở `%APPDATA%\robot-arm\settings.json`) |
 
 **Hiệu chỉnh trong app:**
@@ -182,7 +183,7 @@
 - **Servo cổ tay mới:** chưa làm bước ①② hiệu chỉnh trong ô đổi servo (`upright.wrist` vẫn 47,3).
 - **Phần cứng chưa xong từ trước:**
   - Dây van và diode bảo vệ.
-  - Vai/khuỷu có rơ khoảng 5°. Hướng xử lý: tăng `DB` cho S0/S1, siết cơ khí.
+  - Vai/khuỷu có rơ khoảng 5°. `DB` S0/S1 đã tăng lên 1,2 (25/12); còn lại là siết cơ khí.
 - **Tài liệu cũ:** `schematics/` vẫn vẽ AS5600.
 - **Chưa có test trong repo** (đã chốt: chưa cần).
 
@@ -358,6 +359,8 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+
+- 2026-12-25 — coder — Vinh: **tay bị rung khi chạy → đo bằng camera D435i, chỉnh firmware**. Công cụ mới `tools/shake_cam.py`: cửa sổ camera trực tiếp, điểm bám trên tay máy + vệt màu (xanh = mượt, đỏ = rung), đồ thị rung mm; bỏ người phía sau bằng ảnh độ sâu; lưu vào `shake_runs/` (ngoài git, có hình người). Chỉ nhìn, không gửi lệnh nên chạy cùng `arm_app.py` được. Cài: `pip install pyrealsense2 opencv-python numpy pillow`. **Nguyên nhân đo được:** đứng yên có xung không rung (0,03 mm); khi chạy CHẬM thì servo dính–trượt (vùng chết + ma sát): khuỷu ở 6°/s đứng im tới ~0,4 s rồi nhảy 3–5 mm. **Sửa:** `kDitherDeg` 0,6° cho S0/S1 (đẩy ± luân phiên mỗi xung, chỉ khi đang chạy, giảm dần 15→35°/s, đứng yên thì không có) + `DB` S0/S1 = 1,2 (lưu flash; **trước là 0,40 / 0,65**, trả về: `DB 0 0.4`, `DB 1 0.65`). Lệnh `TUNE` thử giá trị trong RAM. `X` giờ bỏ phần bù của xung cuối. **Đã nạp, đo trên tay thật** (đường thẳng IK 10 mm/s, 14 mm, một tư thế): tỉ lệ thời gian bị dính lên/xuống 29 → ~9 % (hai lần đo bản cuối: 7 và 14 %), ra/vào 28 → 15 %; rung 0,32 → 0,17 và 0,25 → 0,18 mm. Ở 30 mm/s: không khác rõ (~0,1 mm). Đã thử và BỎ: rung xung cổ tay (không giúp), bù lệch nhịp app/firmware (mô phỏng có, tay thật không). **Chưa thử:** lái bằng tay cầm / app, tư thế khác, có vật, xoay đế xa, nhiệt độ servo S0/S1 khi chạy chậm lâu, J5
 
 - 2026-12-25 — coder — Vinh: **bật lọc nhiễu trong công cụ chiết áp**. `master_filter.CleanPots` = `PotFilter` + `NoiseGate` (khớp nhiễu thì giữ số cũ, sạch lại mới chạy tiếp; ngưỡng rung 1,2° để rung nền của J3 không làm nó bị giữ mãi), dùng ở `master_pottest.py` (nút "Lọc nhiễu", đồ thị xám = thô, xanh = sau lọc; ĐẠT/HỎNG vẫn chấm trên số thô) và `master_sim.py`. Trên ESP32 30 chân J1 dùng lọc thường (trễ 0,12 s thay vì 0,6 s) vì để yên chỉ rung 0,3–0,5°. J3 rung ~2°, có lúc nhảy mức ~6,5° trong 9 s: lọc không chữa được. J2 kịch 3,13 V, J4 kịch 0,14 V. `master_mode.py` (lái tay lớn) không đổi.
 

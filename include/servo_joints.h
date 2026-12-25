@@ -53,6 +53,11 @@ class ServoJoints {
   void setDeadband(int n, float deg);  // joint n (or all if n < 0), 0..2 deg, saved
   void printDeadband() const;
 
+  // Smoothness settings to try on the real arm: RAM only, config.h values after a restart.
+  void tuneDither(int n, float deg);    // see kDitherDeg, 0..1 deg
+  void tuneLead(int n, float deg);      // setDeadband() without saving
+  void printTune() const;
+
  private:
   struct Joint {
     float angle = 0;       // position being driven now
@@ -66,6 +71,7 @@ class ServoJoints {
     float ffVel = 0;          // deg/s: how fast the streamed target is moving (feed-forward)
     uint32_t streamMs = 0;    // when the last streamed target came in
     bool unsaved = false;     // arrived, angle not yet written to flash
+    bool ditherUp = false;    // which way the next dither push goes
     uint32_t arrivedMs = 0;   // when it arrived; saved once it has stayed put for a while
   };
 
@@ -82,6 +88,7 @@ class ServoJoints {
   float poseDeg_[kNumPoses][NUM_SERVOS];
   bool hasPose_[kNumPoses] = {};
   float deadband_[NUM_SERVOS] = {};  // deg per joint, see setDeadband()
+  float dither_[NUM_SERVOS] = {kDitherDeg[0], kDitherDeg[1], kDitherDeg[2], kDitherDeg[3]};
   float minDeg_[NUM_SERVOS];
   float maxDeg_[NUM_SERVOS];
   Preferences prefs_;

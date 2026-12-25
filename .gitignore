@@ -9,3 +9,4 @@ __pycache__/
 .venv/
 .DS_Store
 pot_tests.log
+shake_runs/
