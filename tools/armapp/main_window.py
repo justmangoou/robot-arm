@@ -68,6 +68,7 @@ SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.
 SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leaving room to correct
 PAD_SOFT_MARGIN = 0.3   # mm: the pad brakes to a stop this far before a reach / height limit
 PAD_SOFT_ACC = 0.6      # that braking uses this share of the joints' deceleration (the limiter keeps up)
+PAD_WRIST_LAG_MS = 60    # default of settings pad.wrist_lag_ms (left stick wrist delay)
 SYNC_STEP = 0.9         # and at most this share of PAD_JOINT_SPEED, so a pad step never hits that cap
 # Master arm mode (tools/armapp/master_mode.py, HANDOFF task 5)
 MASTER = {
@@ -785,6 +786,17 @@ class MainWindow(QMainWindow):
                                 "để đầu hút không quệt vào vật khi cổ tay lắc. Hạ lại bằng X. 0 = tắt.")
         self.pad_hop.valueChanged.connect(lambda v: self._pad_set("hop_mm", v))
         c.add(hrow(label("Chậm (LT) + ra/vào: tự nhấc lên"), self.pad_hop))
+        self.pad_wlag = QSpinBox()
+        self.pad_wlag.setRange(0, 300)
+        self.pad_wlag.setSingleStep(10)
+        self.pad_wlag.setSuffix(" ms")
+        self.pad_wlag.setValue(int(self.s["pad"].get("wrist_lag_ms", PAD_WRIST_LAG_MS)))
+        self.pad_wlag.setToolTip("Cần trái: lệnh cổ tay gửi trễ chừng này so với vai/khuỷu. Servo cổ tay nhẹ phản ứng "
+                                 "nhanh hơn vai/khuỷu chịu tải, nên không trễ thì đầu hút nghiêng trước rồi mới về song song. "
+                                 "Đầu hút vẫn nghiêng TRƯỚC khi lên/xuống: tăng · nghiêng NGƯỢC lại (chậm hơn tay): giảm.")
+        self.pad_wlag.valueChanged.connect(lambda v: self._pad_set("wrist_lag_ms", v))
+        c.add(hrow(label("Cổ tay chờ vai/khuỷu"), self.pad_wlag,
+                   label("(đầu hút nghiêng trước khi lên/xuống: tăng · nghiêng ngược: giảm)", "note")))
         self.hop_ref = None  # z the slow in/out lift started from (None: not lifted since the last up/down)
         self.z_lock = None   # height preset the tip is held at (None: free)
         hs = []
@@ -2388,11 +2400,13 @@ class MainWindow(QMainWindow):
                 ok = miss <= PAD_LINE_TOL and abs(k.tool_dir(q) - phi) <= 0.2
             if ok:
                 a["held"] = False
-                vel = self._servo_vel(a["q"], q, dt)
+                qs = self._pad_wrist_delay(a, q)  # before a["q"] moves on: the history starts there
                 a["qd"] = [(q[i] - a["q"][i]) / dt for i in range(3)] if dt > 0 else None
                 a["q"], a["x"], a["z"], a["phi"] = q, gx, gz, phi  # the ideal line, so errors never add up
+                vel = self._servo_vel(a.get("sent", a["q"]), qs, dt)
+                a["sent"] = qs
                 self.side.target = None
-                self.set_arm(q, True, PAD_SEND, vel)
+                self.set_arm(qs, True, PAD_SEND, vel)
                 self.ik(f"Tay cầm: đầu hút ({gx:.0f}, {gz:.0f}) mm · đầu hút "
                         + ("song song mặt đất" if phi == 180 else f"{phi:.0f}°"))
                 return
@@ -2410,12 +2424,36 @@ class MainWindow(QMainWindow):
             vel = self._servo_vel(a["q"], q, dt)
             a["q"], a["x"], a["z"], a["phi"] = q, tip[0], min(hi, max(lo, tip[1])), phi
             a["held"] = False
+            a["sent"] = q  # not a straight-line move: no wrist delay, start it afresh
+            a.pop("whist", None)
             self.set_arm(q, True, PAD_SEND, vel)
             self.ik("Tay cầm: đang xoay đầu hút…" if self.pad_free else
                     "Tay cầm: đang đưa đầu hút về song song mặt đất…")
             return
         self._pad_hold()
         self.ik(f"Tay cầm: tới giới hạn tầm với ở ({x0:.0f}, {z0:.0f}) mm, không đi thẳng tiếp được", True)
+
+    def _pad_wrist_delay(self, a, q):
+        """What to send for ideal pose q: shoulder and elbow now, the wrist as it was pad wrist_lag_ms
+        ago. The light wrist servo reacts sooner than the loaded shoulder and elbow; sent at the
+        same moment, it turns first and the tool tips over before coming back to parallel. Held
+        back by about their extra response time, all three really move together. The stop (stick
+        released or a limit) sends the true pose, so the wrist finishes where it should."""
+        now = time.monotonic()
+        hist = a.setdefault("whist", [(now, a["q"][2])])
+        hist.append((now, q[2]))
+        lag = self.s["pad"].get("wrist_lag_ms", PAD_WRIST_LAG_MS) / 1000.0
+        t = now - lag
+        while len(hist) > 2 and hist[1][0] <= t:
+            hist.pop(0)
+        if lag <= 0 or t >= hist[-1][0]:
+            w = q[2]
+        elif t <= hist[0][0]:
+            w = hist[0][1]
+        else:
+            (t0, w0), (t1, w1) = hist[0], hist[1]
+            w = w0 + (w1 - w0) * (t - t0) / (t1 - t0) if t1 > t0 else w1
+        return [q[0], q[1], w]
 
     def _pad_sync(self, a, vx, vz, dt):
         """Keep the joints in step. The board limits each servo's speed and acceleration
@@ -2541,6 +2579,8 @@ class MainWindow(QMainWindow):
             if miss <= PAD_LINE_TOL and abs(k.tool_dir(q) - phi) <= 0.2:
                 a["held"] = False
                 a["q"], a["x"], a["z"], a["phi"] = q, gx, gz, phi
+                a["sent"] = q
+                a.pop("whist", None)
                 self.set_arm(q, True, PAD_SEND)  # no speed: the board chases it at its own pace
                 self.ik("Tay cầm: gập J3 ra khỏi thế duỗi thẳng…")
                 return True
