@@ -884,13 +884,21 @@ class MainWindow(QMainWindow):
         self.master_j1.setToolTip("Tắt: đế xoay bằng cần phải tay cầm. Chiết áp J1 nhiễu thì chỉ đế đứng chờ. "
                                   "Chỉ đổi được khi đã dừng bắt chước.")
         self.master_j1.setChecked("base" in self.master.use)
-        self.master_j1.toggled.connect(lambda on: self.master.use_joint("base", on))
+        self.master_j1.toggled.connect(self._master_use_base)
         to_pad = self._np(button("Về điều khiển Xbox", tip="Tắt tay master, tay cầm Xbox điều khiển lại toàn bộ tay máy"))
         to_pad.clicked.connect(self.toggle_master)
         c.add(hrow(self.master_light, self.master_start, self.master_stop, 16, self.master_j1, 16, self.master_sw, 24, to_pad))
         c.add(self.master_msg)
         self.master_card = c
         return c
+
+    def _master_use_base(self, on):
+        self.master.use_joint("base", on)
+        self._sim_unused()
+
+    def _sim_unused(self):
+        if self.sim is not None:
+            self.sim.unused = {i for i, n in enumerate(MASTER_JOINTS) if n not in self.master.use}
 
     def toggle_master(self):
         if self.master.on:
@@ -922,6 +930,7 @@ class MainWindow(QMainWindow):
         self.sim.setMinimumHeight(700)
         self.sim.setStyleSheet(self.sim.styleSheet() + " Sim{border-radius:10px}")
         self.master_lay.addWidget(self.sim, 1)
+        self._sim_unused()
 
     def _master_tick(self):
         now = time.monotonic()

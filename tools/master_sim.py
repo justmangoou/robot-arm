@@ -240,6 +240,7 @@ class Sim(QWidget):
         self.cal = k.Calib(self.s["upright"], self.s["trim"], self.s["flip"], self.s.get("wrist_cal") or [])
         k.L4 = float(self.s.get("tool_len", k.L4))
         m = self.s.get("master") or {}
+        self.unused = set(UNUSED)  # joints shown as not used; the arm app changes it with its J1 box
         self.home_counts = m.get("home_counts")
         self.home_deg = m.get("home_deg")      # [base deg, a1, a2, a3 tilts, J5 servo deg]
         self.sign = m.get("sign") or [1, 1, 1, 1, 1]
@@ -578,7 +579,7 @@ class Sim(QWidget):
         colors = {}
         for i, wch in enumerate(self.watch):
             wch.update(now, alive)
-            if i in UNUSED:
+            if i in self.unused:
                 self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], None, None, "KHÔNG DÙNG (tạm bỏ: nhiễu)")
                 colors[f"J{i + 1}"] = COLORS[None]
                 continue
@@ -642,14 +643,14 @@ class Sim(QWidget):
                 out = not (lo <= cmd[i] <= hi)
                 labs[4].setText(f"{name} {cmd[i]:6.1f}°" + ("  NGOÀI GIỚI HẠN" if out else ""))
                 labs[4].setStyleSheet("color:#ff7b72" if out else "")
-                if i in UNUSED:
+                if i in self.unused:
                     labs[2].setText("–")
                     labs[3].setText("–")
                     labs[4].setText(f"không dùng: tay lớn giữ nguyên {SERVO[i]}")
                     labs[4].setStyleSheet("color:#8b949e")
             self.side.master = mdeg[1:4]
-            self.dial_b.master = mdeg[0] if USE_J1 else None
-            self.dial_5.master = (mdeg[4] - 90) if USE_J5 else None
+            self.dial_b.master = mdeg[0] if 0 not in self.unused else None
+            self.dial_5.master = (mdeg[4] - 90) if 4 not in self.unused else None
         self.render_panel(now, ok)
         self.side.update()
         self.dial_b.update()
