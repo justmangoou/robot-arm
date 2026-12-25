@@ -403,7 +403,9 @@ void ServoJoints::write(int n, float deg, float extra) {
     float share = constrain((kDitherZeroVel - fabsf(joint.vel)) / (kDitherZeroVel - kDitherFullVel), 0.0f, 1.0f);
     extra += (joint.ditherUp ? dither_[n] : -dither_[n]) * share;
   }
-  float us = armmath::servoPulseUs(constrain(deg + extra, 0.0f, 180.0f), cfg.minUs, cfg.maxUs);
+  // The extra never pushes past a joint limit (an angle already outside is left as it is).
+  float out = constrain(deg + extra, min(deg, minDeg_[n]), max(deg, maxDeg_[n]));
+  float us = armmath::servoPulseUs(constrain(out, 0.0f, 180.0f), cfg.minUs, cfg.maxUs);
   ledcWrite(cfg.pin, armmath::pulseToDuty(us, kPwmHz, kPwmBits));
 }
 
