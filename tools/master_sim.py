@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_board import find_port, is_adc, use_port  # noqa: E402
+from armapp.master_board import find_port, use_port  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 from armapp.main_window import MASTER  # noqa: E402
 
@@ -227,7 +227,7 @@ class Sim(QWidget):
         self.embedded = link is not None
         self.link = link if link is not None else Link(port)
         self.buf = b""
-        self.filt = CleanPots(strong_base=not is_adc(port))
+        self.filt = CleanPots()
         self.ratio = BaseRatio()
         self.counts = [None] * 5   # filtered
         self.sw = None

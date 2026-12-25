@@ -7,6 +7,7 @@ re-scan the I2C bus on the board (console command I2C), then turn the stream bac
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -26,6 +27,10 @@ class Link:
         self.t_try = 0.0
         self.lost = ""        # why the port is closed, "" while open
         self.i2c = ""         # last answer of the board's I2C command
+        # MASTER_LOG=file: append every received chunk as "<seconds>\t<repr of bytes>", unfiltered.
+        # An environment variable, so the log goes on when one tool opens the other (switch_to).
+        path = os.environ.get("MASTER_LOG")
+        self.log = open(path, "a", encoding="utf-8", buffering=1) if path else None
         self.open()
 
     def open(self) -> bool:
@@ -62,7 +67,10 @@ class Link:
                 self.open()
             return b""
         try:
-            return self.ser.read(16384)
+            data = self.ser.read(16384)
+            if data and self.log:
+                self.log.write(f"{time.monotonic():.4f}\t{data!r}\n")
+            return data
         except (serial.SerialException, OSError) as e:
             self.lost = str(e)
             self.close(stop_stream=False)

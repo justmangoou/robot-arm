@@ -359,6 +359,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+- 2026-12-25 — coder — **Tay master cắm lại vào ESP32-C3 + 2 × ADS1115 (COM4)** (Vinh). Không phải nạp lại: firmware trên board trả lời đủ 0x48, 0x49, 299 dòng `A`/6 s, bảng chân `kMasterChannels` giữ nguyên. **Chưa xoay từng khớp để xác nhận đúng dây nào là khớp nào.** Đứng yên: J3, J4 êm (≤ 0,1°), J1 rung 1,8°, J2 8,3°, J5 1,3°. `CleanPots` bỏ `strong_base`: J1 bám sát như các khớp khác trên cả hai board (lái tay lớn vẫn dùng bộ lọc cũ). Biến môi trường `MASTER_LOG=file` ghi số thô trong lúc mở tool. **Bản ghi 158 s trên ESP32 30 chân:** J1 nhiễu theo góc, 90–120° hỏng 23–35 % số mẫu, dưới 80° và trên 140° sạch → nghi chiết áp J1 mòn (chưa loại trừ dây), nên thay; J2 đôi lúc nhảy ở 85–125°; J4 chạy đủ 142°, tốt; J5 có lúc nhảy ~30° rồi đứng vài giây, chưa rõ nguyên nhân.
 
 - 2026-12-25 — coder — Vinh: **bộ lọc trong công cụ chiết áp lọc quá tay → bám sát số thô**. `master_filter.CleanPots` giờ dùng `TrackFilter`: trung vị 3 + làm mượt tự thích ứng (đứng yên lọc mạnh, đang xoay gần như không lọc), không còn khóa số 0,6 s khi có nhiễu, chỉ báo chữ "CÓ NHIỄU". Dữ liệu giả: lệch trung bình khi xoay 4–6° → ~1°. Thông số `TRACK_*`. Dùng ở `master_pottest.py`, `master_sim.py`. **`master_mode.py` (lái tay lớn) không đổi**: vẫn lọc cũ + dừng tay khi nhiễu. Test 25/25 đạt
 

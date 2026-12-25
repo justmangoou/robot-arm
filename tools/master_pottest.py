@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, Q
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
-from armapp.master_board import find_port, is_adc, use_port  # noqa: E402
+from armapp.master_board import find_port, use_port  # noqa: E402
 from armapp import pot_test as pt  # noqa: E402
 from armapp.joint_watch import COLORS, JointWatch  # noqa: E402
 from armapp.master_filter import ADS_INPUTS, SOURCE, CleanPots, apply_map, channel_map, explain_bus  # noqa: E402
@@ -108,7 +108,7 @@ class PotTester(QWidget):
         self.err = ""
         self.row = [None] * 7
         self.watch = [JointWatch() for _ in range(6)]
-        self.clean = CleanPots(strong_base=not is_adc(port))
+        self.clean = CleanPots()
         self.cleaned = [None] * 5
         self.test = pt.PotTest()
         self.sel = 0

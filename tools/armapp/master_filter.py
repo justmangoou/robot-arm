@@ -186,12 +186,10 @@ class CleanPots:
     """Filter for all pot channels, for the pot tools: follows the raw trace closely and never holds
     a channel (Vinh 25/12: the old one froze for 0.6 s on every bit of noise). `noisy` only tells
     which channels look bad. Driving the big arm (master_mode.py) keeps MasterFilter + NoiseGate,
-    which do stop the arm. strong_base: the slower J1 filter for the ADS1115 wiring."""
+    which do stop the arm. J1 is treated like the rest on both boards."""
 
-    def __init__(self, n=5, strong_base=False):
+    def __init__(self, n=5):
         self.ch = [TrackFilter() for _ in range(n)]
-        if strong_base:
-            self.ch[0] = PotFilter(median=BASE_MEDIAN, smooth_s=BASE_SMOOTH_S, hold_deg=BASE_HOLD_DEG)
         self.gates = [NoiseGate(rough_deg=1.2) for _ in range(n)]
 
     @property
