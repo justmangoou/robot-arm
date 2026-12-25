@@ -134,39 +134,78 @@ class NoiseGate:
             self.recovered = True
 
 
+TRACK_MEDIAN = 3          # samples: a lone spike never shows; costs one sample (20 ms)
+TRACK_STILL_HZ = 1.5      # smoothing cutoff while standing still: takes out the grain
+TRACK_HZ_PER_DEG_S = 0.25 # cutoff added per deg/s of turning: at 40 deg/s hardly any smoothing is left
+TRACK_SPEED_N = 4         # samples: turning speed = net move over these (80 ms); back-and-forth noise nets ~0
+TRACK_SPEED_HZ = 6.0      # light smoothing of that speed
+TRACK_HOLD_DEG = 0.15     # deg: smaller changes do not move the output
+
+
+class TrackFilter:
+    """One channel, follows the raw trace as closely as it can ("one euro" filter): strong smoothing
+    while still, almost none while turning, so there is no fixed lag. Never freezes on noise."""
+
+    def __init__(self):
+        self.win = deque(maxlen=TRACK_MEDIAN)
+        self.past = deque(maxlen=TRACK_SPEED_N + 1)  # (t, median)
+        self.reset()
+
+    def reset(self):
+        self.win.clear()
+        self.past.clear()
+        self.x = self.out = self.t = None
+        self.speed = 0.0      # deg/s
+
+    @staticmethod
+    def _share(hz, dt):
+        return 1 - math.exp(-2 * math.pi * hz * dt)
+
+    def feed(self, count, t):
+        if count is None or count < 0:  # channel failed this time: keep the last output
+            return self.out
+        self.win.append(count)
+        med = sorted(self.win)[len(self.win) // 2]
+        self.past.append((t, med))
+        if self.x is None:
+            self.x = self.out = float(med)
+        else:
+            dt = max(1e-3, t - self.t)
+            t0, m0 = self.past[0]
+            v = (med - m0) / COUNTS_PER_DEG / max(1e-3, t - t0)
+            self.speed += (v - self.speed) * self._share(TRACK_SPEED_HZ, dt)
+            hz = TRACK_STILL_HZ + TRACK_HZ_PER_DEG_S * abs(self.speed)
+            self.x += (med - self.x) * self._share(hz, dt)
+            if abs(self.x - self.out) > TRACK_HOLD_DEG * COUNTS_PER_DEG:
+                self.out = self.x
+        self.t = t
+        return self.out
+
+
 class CleanPots:
-    """Filter + noise gate for all pot channels, for the pot tools. A noisy channel keeps its last
-    output until it has been clean again for a while; the others go on. strong_base: the slower J1
-    filter for the ADS1115 wiring; on the 30-pin ESP32 J1 is quiet (25/12: 0.3 deg) and the normal
-    one holds it still with 0.12 s lag instead of 0.6 s."""
+    """Filter for all pot channels, for the pot tools: follows the raw trace closely and never holds
+    a channel (Vinh 25/12: the old one froze for 0.6 s on every bit of noise). `noisy` only tells
+    which channels look bad. Driving the big arm (master_mode.py) keeps MasterFilter + NoiseGate,
+    which do stop the arm. strong_base: the slower J1 filter for the ADS1115 wiring."""
 
     def __init__(self, n=5, strong_base=False):
-        self.filt = MasterFilter(n)
-        if not strong_base:
-            self.filt.ch[0] = PotFilter()
-        # Only jumps and real raggedness hold a joint; steady grain (J3, 25/12: ~0.35 deg) is the
-        # filter's job, else the joint would be held nearly all the time.
+        self.ch = [TrackFilter() for _ in range(n)]
+        if strong_base:
+            self.ch[0] = PotFilter(median=BASE_MEDIAN, smooth_s=BASE_SMOOTH_S, hold_deg=BASE_HOLD_DEG)
         self.gates = [NoiseGate(rough_deg=1.2) for _ in range(n)]
-        self.out = [None] * n
 
     @property
     def noisy(self):
         return [g.noisy for g in self.gates]
 
     def reset(self):
-        self.filt.reset()
-        for g in self.gates:
-            g.reset()
-        self.out = [None] * len(self.out)
+        for x in self.ch + self.gates:
+            x.reset()
 
     def feed(self, counts, t):
-        for i, (f, g, v) in enumerate(zip(self.filt.ch, self.gates, counts)):
+        for g, v in zip(self.gates, counts):
             g.feed(v, t)
-            if g.recovered:
-                f.reset()
-            if not g.noisy or self.out[i] is None:
-                self.out[i] = f.feed(v, t)
-        return list(self.out)
+        return [f.feed(v, t) for f, v in zip(self.ch, counts)]
 
 
 # ---------- base pot, ratiometric (firmware: J1 = wiper - pot GND, vref = pot GND - pot 3V3) ----------

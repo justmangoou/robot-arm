@@ -445,7 +445,7 @@ class PotTester(QWidget):
             return ""
         c = self.cleaned[self.sel]
         return f"   SAU LỌC: {c / pt.FULL * 3.3:5.3f} V" + (
-            "  ĐANG NHIỄU: giữ nguyên số" if self.clean.noisy[self.sel] else "")
+            "  CÓ NHIỄU (vẫn bám theo)" if self.clean.noisy[self.sel] else "")
 
     def closeEvent(self, e):
         self.link.close()

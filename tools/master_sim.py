@@ -583,7 +583,7 @@ class Sim(QWidget):
                 colors[f"J{i + 1}"] = COLORS[None]
                 continue
             self.panel.show_row(i, ADS_INPUTS[self.cmap[i]], wch.value, wch.state,
-                                wch.why + (" · đang giữ nguyên" if self.filt.noisy[i] else ""))
+                                wch.why + (" · vẫn bám theo" if self.filt.noisy[i] else ""))
             colors[f"J{i + 1}"] = COLORS.get(wch.state, COLORS[None])
         self.side.colors = colors
         self.dial_b.color = colors["J1"]

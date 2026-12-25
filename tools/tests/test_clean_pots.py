@@ -1,4 +1,4 @@
-"""CleanPots: filter + noise gate, as used by the pot tools."""
+"""CleanPots: the close-following filter used by the pot tools."""
 import sys
 import unittest
 from pathlib import Path
@@ -21,13 +21,37 @@ class CleanPotsTest(unittest.TestCase):
         outs = {tuple(c.feed([10000 + (20 if i % 2 else -20)] * 5, 1 + i * 0.02)) for i in range(100)}
         self.assertEqual(len(outs), 1)
 
-    def test_noise_holds_only_that_joint_then_recovers(self):
+    def test_noise_is_flagged_but_never_freezes_the_joint(self):
+        # turning at 60 deg/s with a 6 deg spike every 5th sample: the output keeps up all the way
+        c = CleanPots()
+        feed(c, [[10000] * 5] * 50)
+        for i in range(50):
+            true = 10000 + i * 1.2 * D
+            out = c.feed([10000, 10000, round(true + (6 * D if i % 5 == 0 else 0)), 10000, 10000], 1 + i * 0.02)
+            if i > 10:
+                self.assertAlmostEqual(out[2], true, delta=4.5 * D)
+        self.assertEqual(c.noisy, [False, False, True, False, False])
+
+    def test_lone_spike_never_shows(self):
+        c = CleanPots()
+        feed(c, [[10000] * 5] * 50)
+        outs = [c.feed([10000 + (3000 if i == 5 else 0)] * 5, 1 + i * 0.02)[0] for i in range(20)]
+        self.assertEqual(set(outs), {10000.0})
+
+    def test_little_lag_while_turning(self):
+        c = CleanPots()
+        feed(c, [[10000] * 5] * 50)
+        for i in range(50):  # 60 deg/s
+            out = c.feed([round(10000 + i * 1.2 * D)] * 5, 1 + i * 0.02)
+        self.assertLess((10000 + 49 * 1.2 * D - out[0]) / D / 60, 0.045)  # s behind the raw trace
+
+    def test_back_and_forth_noise_averages_out_then_follows(self):
         c = CleanPots()
         before = feed(c, [[10000] * 5] * 50)
         burst = [[10000, 10000, 10000 + (900 if i % 2 else -900), 10000, 10000] for i in range(20)]
         during = feed(c, burst, 1.0)
-        self.assertEqual(during[2], before[2])
-        self.assertEqual(c.noisy, [False, False, True, False, False])
+        self.assertAlmostEqual(during[2], before[2], delta=4 * D)
+        self.assertTrue(c.noisy[2])
         after = feed(c, [[10000, 10000, 12000, 10000, 10000]] * 100, 1.4)
         self.assertFalse(c.noisy[2])
         self.assertAlmostEqual(after[2], 12000, delta=D)
