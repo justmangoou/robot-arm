@@ -84,8 +84,9 @@ MASTER = {
     "base_send": PAD_BASE_SEND,  # s: base targets at most this often
     "base_lead": PAD_BASE_LEAD,  # s: base target this far ahead of the planned position
     "switch_s": 0.05,       # s: switch must stay in its new position this long (debounce)
-    "j1": False,            # master's base pot drives the base when the app opens (checkbox on the master card).
-                            # Off 25/12: that pot is worn, and its noise stops the whole arm. Off = pad's right stick
+    "j1": True,             # master's base pot drives the base when the app opens (checkbox on the master card).
+                            # That pot is worn (25/12): its noise stops the base only. Off = pad's right stick
+    "base_catch_up": 40.0,  # deg/s: base speed cap on its way back to the master after such a stop
     "j5": False,            # use the master's J5 pot (False: too noisy, Vinh 23/12; big arm J5 stays put)
     # Noise gate (master_filter.NoiseGate): a noisy pot stops the whole arm (it brakes within its
     # limits and stands still) until that pot has been clean for noise_settle_s, then it goes on.
@@ -880,7 +881,7 @@ class MainWindow(QMainWindow):
         self.master_sw = label("Công tắc: –")
         self.master_msg = label("", "note", wrap=True)
         self.master_j1 = QCheckBox("Master lái đế (J1)")
-        self.master_j1.setToolTip("Tắt: đế xoay bằng cần phải tay cầm. Chiết áp J1 nhiễu sẽ làm cả tay máy đứng chờ. "
+        self.master_j1.setToolTip("Tắt: đế xoay bằng cần phải tay cầm. Chiết áp J1 nhiễu thì chỉ đế đứng chờ. "
                                   "Chỉ đổi được khi đã dừng bắt chước.")
         self.master_j1.setChecked("base" in self.master.use)
         self.master_j1.toggled.connect(lambda on: self.master.use_joint("base", on))
@@ -951,6 +952,8 @@ class MainWindow(QMainWindow):
                  "lost": ("● MẤT TÍN HIỆU", "bad")}[m.state]
         if m.moving and m.hold is not None:
             light = ("● NHIỄU: đứng chờ", "bad")
+        elif m.moving and m.base_hold is not None:
+            light = ("● ĐANG BÁM, đế chờ hết nhiễu", "bad")
         self.master_light.setText(light[0])
         set_obj(self.master_light, light[1])
         self.master_light.setStyleSheet("font-weight:700" + (";color:#d29922" if m.state == "approach" else ""))

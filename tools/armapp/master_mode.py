@@ -72,6 +72,8 @@ class MasterMode:
                                 p["noise_spikes"], p["noise_rough"]) for _ in JOINTS]
         self.hold = None          # while a pot is noisy: the spot every joint stops at (planner targets)
         self.noisy = []           # names of the joints that are noisy now
+        self.base_hold = None     # base only: where it waits while just its own pot is noisy
+        self.base_catch_up = False  # base is on its way back to the master after such a wait
         self.load()
 
     def _set_use(self, names):
@@ -159,6 +161,7 @@ class MasterMode:
             return self.set_msg("Chưa có home: đặt tay master ở tư thế home rồi bấm \"Ghi chiết áp\".", True)
         self.err = None
         self.hold = None
+        self.base_hold, self.base_catch_up = None, False
         for g in self.gates:
             g.reset()
         self.filt.reset()  # judge the pose on fresh readings only
@@ -263,7 +266,7 @@ class MasterMode:
         self._switch(now)
         self._noise_hold()
         self._step(dt, now)
-        if self.state == "approach" and self.hold is None and all(abs(self.target[n] - self.c[n]) <= self.p["arrive"] and self.v[n] == 0
+        if self.state == "approach" and self.hold is None and self.base_hold is None and all(abs(self.target[n] - self.c[n]) <= self.p["arrive"] and self.v[n] == 0
                                             for n in self.use):
             self.state = "follow"
             self._caps()
@@ -287,11 +290,24 @@ class MasterMode:
 
     def _noise_hold(self):
         """A noisy pot: every joint brakes (within its limits) and stands still until all pots are
-        clean again; then it goes on to the master's pose like a normal follow."""
+        clean again; then it goes on to the master's pose like a normal follow. The base pot is
+        different (worn, noisy most of the time; Vinh 25/12 wants it used): it stops the base only."""
         self.noisy = [n for i, n in enumerate(JOINTS) if n in self.use and self.gates[i].noisy]
-        if self.noisy:
+        others = [n for n in self.noisy if n != "base"]
+        if "base" in self.noisy:
+            if self.base_hold is None:
+                self.base_hold = self.win.joints["base"].clamp(self._stop_at("base"))
+                if not others:
+                    self.set_msg(f"NHIỄU ở {NAMES[0]} ({self.gates[0].why}): chỉ đế đứng chờ, các khớp khác vẫn bám.", True)
+            self.target["base"] = self.base_hold
+            self.base_catch_up = True
+        elif self.base_hold is not None:
+            self.base_hold = None
+            if not others:
+                self.set_msg("Đế hết nhiễu: đi tiếp.")
+        if others:
             if self.hold is None:  # where each joint can stop from its present speed
-                self.hold = {n: self.c[n] + self.v[n] * abs(self.v[n]) / (2 * self._acc(n)) for n in self.use}
+                self.hold = {n: self._stop_at(n) for n in self.use}
                 self.hold = {n: self.win.joints[n].clamp(d) for n, d in self.hold.items()}
             self.target = dict(self.hold)
             whys = ", ".join(f"{NAMES[JOINTS.index(n)]} ({self.gates[JOINTS.index(n)].why})" for n in self.noisy)
@@ -299,6 +315,9 @@ class MasterMode:
         elif self.hold is not None:
             self.hold = None
             self.set_msg("Hết nhiễu: đi tiếp." if self.state == "follow" else "Hết nhiễu: đang đi tới tư thế tay master…")
+
+    def _stop_at(self, n):
+        return self.c[n] + self.v[n] * abs(self.v[n]) / (2 * self._acc(n))
 
     def _angles(self):
         if not self.has_home() or any(c is None for c in self.counts):
@@ -353,6 +372,10 @@ class MasterMode:
             self.vmax[n] = self.limits[n][0] * self.p["vel"] * (self.carry_arm if carry else 1.0)
         base = self.win.base_speed.value() if hasattr(self.win, "base_speed") else 60.0
         self.vmax["base"] = base * self.p["base_vel"] * (self.carry_base if carry else 1.0)
+        if self.base_catch_up:  # the rest of the arm kept moving meanwhile: no sudden swing
+            self.vmax["base"] = min(self.vmax["base"], self.p["base_catch_up"])
+            if self.base_hold is None and "base" in self.target and abs(self.target["base"] - self.c["base"]) < 1.0:
+                self.base_catch_up = False
 
     def _acc(self, n):
         return self.p["base_acc"] if n == "base" else self.limits[n][1] * self.p["vel"]

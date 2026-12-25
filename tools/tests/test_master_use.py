@@ -10,7 +10,7 @@ from armapp import master_mode as mm  # noqa: E402
 
 P = dict(lost_s=.3, start_wait_s=1., settle_s=.3, home_tol=10., approach=20., arrive=.5, vel=.8, base_vel=.8,
          base_acc=240., base_send=.05, base_lead=.1, switch_s=.05, j1=False, j5=False, noise_window_s=.5,
-         noise_settle_s=.6, noise_jump=8., noise_spike=2., noise_spikes=2, noise_rough=.6)
+         noise_settle_s=.6, noise_jump=8., noise_spike=2., noise_spikes=2, noise_rough=.6, base_catch_up=40.)
 HOME = [10000, 9000, 8000, 7000, 6000]
 
 
@@ -62,6 +62,34 @@ class UseTest(unittest.TestCase):
         self.assertIsNone(self.m.hold)
         self.assertAlmostEqual(self.win.joints["shoulder"].deg, 110, delta=1)
         self.assertFalse([c for c in self.win.sent if c.startswith("B ")])
+
+    def test_noisy_base_pot_stops_only_the_base_then_it_catches_up_slowly(self):
+        self.m.use_joint("base", True)
+        self.m.enter()
+        self.run_s(6, lambda i: [0] * 5)
+        self.assertEqual(self.m.state, "follow")
+        base0 = self.m.c["base"]
+        self.run_s(2, lambda i: [40 if i % 2 else -40, min(20, i * .4), 0, 0, 0])
+        self.assertIsNone(self.m.hold)
+        self.assertAlmostEqual(self.m.c["base"], base0, delta=3)
+        self.assertAlmostEqual(self.win.joints["shoulder"].deg, 110, delta=1)
+        # clean again, master's base now 30 deg away
+        top = 0
+        for _ in range(200):
+            self.run_s(.02, lambda i: [30, 20, 0, 0, 0])
+            top = max(top, abs(self.m.v["base"]))
+        self.assertLessEqual(top, 40.01)
+        self.assertAlmostEqual(self.m.c["base"], 30, delta=2.5)
+        self.assertFalse(self.m.base_catch_up and abs(self.m.target["base"] - self.m.c["base"]) < 1)
+
+    def test_noisy_shoulder_pot_still_stops_the_whole_arm(self):
+        self.m.use_joint("base", True)
+        self.m.enter()
+        self.run_s(6, lambda i: [0] * 5)
+        self.run_s(2, lambda i: [20, 40 if i % 2 else -40, 20, 0, 0])
+        self.assertIsNotNone(self.m.hold)
+        self.assertEqual((self.m.v["base"], self.m.v["elbow"]), (0, 0))
+        self.assertLess(self.win.joints["elbow"].deg, 95)
 
     def test_base_can_be_switched_on_but_not_while_following(self):
         self.assertTrue(self.m.use_joint("base", True))
