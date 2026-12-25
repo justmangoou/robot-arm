@@ -76,10 +76,10 @@ constexpr uint32_t kServoWakeGapMs = 700;
 
 // Slow moves stick and jump (servo deadband + friction). A small +/- push on alternate pulses keeps
 // them sliding. Only while moving, and faded out with speed: fast moves do not stick.
-// Measured on the arm with tools/shake_cam.py (25/12), together with deadband help (DB) 1.2 on S0/S1.
-// The wrist gained nothing from it, so its small servo is spared. To try other values live:
+// Measured on the arm with tools/shake_cam.py (25/12), together with deadband help (DB) 1.2 on S0..S2.
+// The wrist steps mostly when its angle decreases; this helps, the rest is in the servo. Other values live:
 // TUNE DITHER n d, TUNE LEAD n d (RAM only, back to these / the saved DB after a restart).
-constexpr float kDitherDeg[NUM_SERVOS] = {0.6f, 0.6f, 0.0f, 0.0f};
+constexpr float kDitherDeg[NUM_SERVOS] = {0.6f, 0.6f, 0.6f, 0.0f};
 constexpr float kDitherFullVel = 15.0f;  // deg/s: full dither up to this speed,
 constexpr float kDitherZeroVel = 35.0f;  // none from this speed on
 
