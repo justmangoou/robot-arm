@@ -15,7 +15,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from serial.tools import list_ports
 from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
@@ -23,22 +22,17 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, Q
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
+from armapp.master_board import find_port, use_port  # noqa: E402
 from armapp import pot_test as pt  # noqa: E402
 from armapp.joint_watch import COLORS, JointWatch  # noqa: E402
-from armapp.master_filter import ADS_INPUTS, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.master_filter import ADS_INPUTS, SOURCE, apply_map, channel_map, explain_bus  # noqa: E402
+from armapp.main_window import MASTER  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 
 LOG = Path(__file__).resolve().parents[1] / "pot_tests.log"
 NAMES = ["J1 ĐẾ", "J2 VAI", "J3 KHUỶU", "J4 CỔ TAY", "J5 ĐẦU XOAY", "CÔNG TẮC"]
+SKIP = set() if MASTER.get("j5", True) else {4}   # J5 left out for now (MASTER in main_window.py)
 TRACE_S = 10.0
-
-
-def find_port():
-    for p in list_ports.comports():
-        if "303A" in (p.hwid or "").upper():
-            return p.device
-    ports = [p.device for p in list_ports.comports()]
-    return ports[0] if ports else "COM4"
 
 
 class Trace(QWidget):
@@ -130,6 +124,7 @@ class PotTester(QWidget):
             b.setFont(big)
             b.setMinimumHeight(54)
             b.clicked.connect(lambda _=False, r=r: self.choose(r))
+            b.setVisible(r not in SKIP)
             pick.addWidget(b)
             self.pick_btns.append(b)
 
@@ -244,8 +239,8 @@ class PotTester(QWidget):
     def next_role(self):
         if self.test.running:
             return
-        left = [r for r in range(6) if r > self.sel and self.results.get(r, (None,))[0] in (None, pt.FAIL)]
-        self.choose(left[0] if left else min(self.sel + 1, 5))
+        left = [r for r in range(6) if r > self.sel and r not in SKIP and self.results.get(r, (None,))[0] in (None, pt.FAIL)]
+        self.choose(left[0] if left else 5)
 
     def finished(self):
         tst = self.test
@@ -365,7 +360,7 @@ class PotTester(QWidget):
             self.status.setText(self.link.status())
             self.status.setStyleSheet("color:#ff7b72")
         elif alive:
-            self.status.setText("Đang nhận dữ liệu từ 2 ADS1115." + i2c)
+            self.status.setText(f"Đang nhận dữ liệu từ {SOURCE[0]}." + i2c)
             self.status.setStyleSheet("color:#3fb950")
         else:
             self.status.setText("Không có dữ liệu. " + (f"Board báo: {self.err}. " if self.err else "")
@@ -399,6 +394,10 @@ class PotTester(QWidget):
             self.live.setText(f"{NAMES[self.sel]}: {v:6d}  =  {v / pt.FULL * 3.3:5.3f} V   "
                               f"(rung 2 s gần nhất: {w.rough:.2f}°, gai: {w.spikes})")
         for r, (_, _, volt, st, why, res) in enumerate(self.rows):
+            if r in SKIP:
+                st.setText("KHÔNG DÙNG")
+                res.setText("tạm bỏ")
+                continue
             w = self.watch[r]
             w.update(now, alive)
             x = self.row[r]
@@ -424,7 +423,8 @@ class PotTester(QWidget):
 
 
 def main():
-    port = sys.argv[1] if len(sys.argv) > 1 else find_port()
+    port = sys.argv[1] if len(sys.argv) > 1 else find_port() or "COM4"
+    use_port(port)
     app = QApplication(sys.argv)
     w = PotTester(port)
     w.show()

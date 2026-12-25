@@ -14,6 +14,8 @@ from pathlib import Path
 
 import serial
 
+from .master_board import is_adc
+
 TOOLS = Path(__file__).resolve().parents[1]
 
 
@@ -162,5 +164,7 @@ def switch_to(script: str, port: str, widget):
 def to_arm_app(port: str, widget):
     """Close this master tool and open the arm app (Xbox pad control) on the same port."""
     widget.link.close()
-    subprocess.Popen([sys.executable, str(TOOLS / "arm_app.py"), "--port", port])
+    # The 30-pin ESP32 only reads pots: let the arm app look for the arm's own board instead.
+    args = [] if is_adc(port) else ["--port", port]
+    subprocess.Popen([sys.executable, str(TOOLS / "arm_app.py"), *args])
     widget.close()

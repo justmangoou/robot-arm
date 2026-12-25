@@ -213,3 +213,13 @@ Gán kênh ngược (A3 = J1) chỉ để dây trên sơ đồ không chéo; tro
 | 4.2 và 6: tay chủ dùng ESP32 thứ hai + ESP-NOW | **Đã chốt 2 × ADS1115 trên GPIO6/7 của ESP32 hiện tại** (mục 6). Bỏ ESP-NOW |
 | 6, mục 2: "Mất tín hiệu ESP-NOW quá 300 ms" | Áp dụng cho lỗi đọc I2C thay vì ESP-NOW |
 | 3.5: So_do_noi_mach_v4.png | Đã cũ (J5 ở GPIO4, có AS5600, có cầu chì). Dùng `hinh/01_so_do_noi_chan.png` |
+
+### Bản ESP32 30 chân (25/12, đang dùng để test chiết áp)
+
+Hình: `hinh/09_mach_ESP32_30.png`. Không dùng ADS1115, chiết áp vào thẳng ADC1 của ESP32:
+
+| J1 | J2 | J3 | J4 | J5 (tạm bỏ) | Công tắc |
+|---|---|---|---|---|---|
+| G36 (VP) | G39 (VN) | G34 | G35 | G32 | G33 |
+
+Firmware test: `master_adc/` (`pio run -e master_adc -t upload`), chỉ đọc. ADC của ESP32 chỉ đọc được khoảng 0,14–3,1 V: hai đầu hành trình chiết áp bị cụt.

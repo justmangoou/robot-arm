@@ -15,7 +15,6 @@ import sys
 import time
 from pathlib import Path
 
-from serial.tools import list_ports
 from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLayout, QFrame, QHBoxLayout, QLabel,
@@ -24,6 +23,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLay
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
 from armapp import settings as cfg  # noqa: E402
+from armapp.master_board import find_port, use_port  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 from armapp.main_window import MASTER  # noqa: E402
 
@@ -50,14 +50,6 @@ VOLT = 4.096 / 32768
 
 def ok_data(sim):
     return time.monotonic() - sim.last_ok < 0.3 and all(c is not None for c in sim.counts)
-
-
-def find_port():
-    for p in list_ports.comports():
-        if "303A" in (p.hwid or "").upper():
-            return p.device
-    ports = [p.device for p in list_ports.comports()]
-    return ports[0] if ports else "COM4"
 
 
 def chain_len(q, h, l1, l2, l4):
@@ -339,7 +331,7 @@ class Sim(QWidget):
         self.f_task.setStyleSheet("color:#f0b429")
         fb.addWidget(self.f_task)
         fgrid = QGridLayout()
-        for c, t in enumerate(["Đầu vào ADS", "Số đo", "Điện áp", "Xoay bước này", "Là khớp"]):
+        for c, t in enumerate(["Đầu vào", "Số đo", "Điện áp", "Xoay bước này", "Là khớp"]):
             lab = QLabel(t)
             lab.setStyleSheet("color:#8b949e")
             fgrid.addWidget(lab, 0, c)
@@ -670,7 +662,9 @@ class Sim(QWidget):
 def main():
     app = QApplication(sys.argv)
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    w = Sim(args[0] if args else find_port(), home_now="--home-now" in sys.argv)
+    port = args[0] if args else find_port() or "COM4"
+    use_port(port)
+    w = Sim(port, home_now="--home-now" in sys.argv)
     w.showMaximized()  # always fits, whatever the screen and Windows scaling
     sys.exit(app.exec())
 

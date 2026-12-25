@@ -13,10 +13,9 @@ from __future__ import annotations
 import statistics
 from collections import deque
 
-from .master_filter import COUNTS_PER_DEG
+from .master_filter import COUNTS_PER_DEG, RAILS
 
 FULL = 26400
-RAIL = 0.01 * FULL          # within 1 % of 0 V / 3.3 V: end of the pot, or a wire on 3V3/GND
 WINDOW_S = 2.0
 SPIKE_DEG = 2.0
 SPIKES_NOISY = 3            # spikes in the window that count as noisy
@@ -50,7 +49,7 @@ class JointWatch:
         fails = sum(1 for _, v in self.hist if v is None)
         self.value = vals[-1] if vals else None
         if not vals or fails > len(self.hist) / 2:
-            self.state, self.why = FAULT, "không đọc được kênh này (ADS không trả lời)"
+            self.state, self.why = FAULT, "không đọc được kênh này (board không trả lời)"
             return
         d = [b - a for a, b in zip(vals, vals[1:])]
         sp = SPIKE_DEG * COUNTS_PER_DEG
@@ -61,8 +60,8 @@ class JointWatch:
         span_t = self.hist[-1][0] - self.hist[0][0]
         recent = [m for (t, _), m in zip([h for h in self.hist if h[1] is not None], med) if now - t < 0.4]
         self.speed = (abs(recent[-1] - recent[0]) / COUNTS_PER_DEG / 0.4) if len(recent) > 2 and span_t > 0.4 else 0.0
-        if all(m <= RAIL for m in med[-10:]) or all(m >= FULL - RAIL for m in med[-10:]):
-            at = "0 V" if med[-1] <= RAIL else "3,3 V"
+        if all(m <= RAILS[0] for m in med[-10:]) or all(m >= RAILS[1] for m in med[-10:]):
+            at = "0 V" if med[-1] <= RAILS[0] else "3,3 V"
             self.state, self.why = END, (f"đứng ở {at}: chiết áp hết tầm (tay lớn sẽ không theo nữa). Không xoay mà vẫn vậy: "
                                          f"dây giữa chạm {'GND' if at == '0 V' else '3V3'} / đứt")
         elif self.spikes >= SPIKES_NOISY or self.rough > ROUGH_NOISY:

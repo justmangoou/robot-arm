@@ -20,7 +20,6 @@ import sys
 import time
 from pathlib import Path
 
-from serial.tools import list_ports
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
@@ -28,29 +27,24 @@ from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, Q
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
+from armapp.master_board import find_port, use_port  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
-from armapp.master_filter import ADS_INPUTS, DEFAULT_MAP, ROLES, channel_map, explain_bus  # noqa: E402
+from armapp.master_filter import RAILS, ADS_INPUTS, SOURCE, DEFAULT_MAP, ROLES, channel_map, explain_bus  # noqa: E402
+from armapp.main_window import MASTER  # noqa: E402
 
 FULL = 26400                 # counts at 3.3 V
-RAIL = 0.02 * FULL           # within 2 % of 0 V / 3.3 V = "at the rail"
 STEPS = [("J1", "Xoay ĐẾ (J1) qua lại vài lần, càng rộng càng tốt."),
          ("J2", "Xoay VAI (J2) qua lại vài lần."),
          ("J3", "Xoay KHUỶU (J3) qua lại vài lần."),
          ("J4", "Xoay CỔ TAY (J4) qua lại vài lần."),
          ("J5", "Xoay ĐẦU XOAY (J5) qua lại vài lần."),
          ("công tắc", "Gạt CÔNG TẮC hút bật / tắt 3 lần.")]
+if not MASTER.get("j5", True):   # J5 left out for now: do not ask for it
+    STEPS = [s for s in STEPS if s[0] != "J5"]
 MIN_MOVE = {"công tắc": 8000}    # counts a role's input must move to count; pots: 1500 (~17 deg)
 MIN_MOVE_POT = 1500
 CLEAR = 3.0                  # winner must move this many times more than the runner-up
 MIN_TIME = 2.0               # s in a step before it can be accepted
-
-
-def find_port():
-    for p in list_ports.comports():
-        if "303A" in (p.hwid or "").upper():
-            return p.device
-    ports = [p.device for p in list_ports.comports()]
-    return ports[0] if ports else "COM4"
 
 
 class Bar(QWidget):
@@ -106,7 +100,7 @@ class Pins(QWidget):
         self.task.setFont(big)
         self.task.setWordWrap(True)
         grid = QGridLayout()
-        for c, t in enumerate(["Đầu vào ADS", "Số đo", "Điện áp", "0 V … 3,3 V (vùng xám: tầm đã thấy)",
+        for c, t in enumerate(["Đầu vào", "Số đo", "Điện áp", "0 V … 3,3 V (vùng xám: tầm đã thấy)",
                                "Xoay trong bước này", "Đang là"]):
             lab = QLabel(t)
             lab.setStyleSheet("color:#8b949e")
@@ -223,7 +217,7 @@ class Pins(QWidget):
         if best >= need and best >= CLEAR * max(second, 1):
             self.found[role] = i
             note = []
-            if role != "công tắc" and (self.lo[i] <= RAIL or self.hi[i] >= FULL - RAIL):
+            if role != "công tắc" and (self.lo[i] <= RAILS[0] or self.hi[i] >= RAILS[1]):
                 note.append("chạm đầu hành trình khi xoay: lắp lại trục cho home nằm giữa hành trình")
             if note:
                 self.notes[role] = "; ".join(note)
@@ -265,7 +259,7 @@ class Pins(QWidget):
         for i in range(7):  # inputs stuck at a rail since the window opened: an end pin is on them
             if self.all_lo[i] is None or i in self.found.values():
                 continue
-            if self.all_lo[i] >= FULL - RAIL:
+            if self.all_lo[i] >= RAILS[1]:
                 lines.append(f"⚠ {ADS_INPUTS[i]} luôn ở 3,3 V: có thể đang cắm chân 3V3 / chân đầu chiết áp vào đây.")
         self.result.setText("\n".join(lines))
 
@@ -347,7 +341,7 @@ class Pins(QWidget):
             self.status.setText(self.link.status())
             self.status.setStyleSheet("color:#ff7b72")
         elif now - self.last_ok < 0.3:
-            self.status.setText("Đang nhận dữ liệu từ 2 ADS1115." + i2c)
+            self.status.setText(f"Đang nhận dữ liệu từ {SOURCE[0]}." + i2c)
             self.status.setStyleSheet("color:#3fb950")
         else:
             self.status.setText("Không có dữ liệu. " + (f"Board báo: {self.err}. " if self.err else "")
@@ -374,7 +368,8 @@ class Pins(QWidget):
 
 
 def main():
-    port = sys.argv[1] if len(sys.argv) > 1 else find_port()
+    port = sys.argv[1] if len(sys.argv) > 1 else find_port() or "COM4"
+    use_port(port)
     app = QApplication(sys.argv)
     w = Pins(port)
     w.show()

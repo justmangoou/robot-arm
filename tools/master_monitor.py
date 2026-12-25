@@ -12,11 +12,11 @@ import time
 from pathlib import Path
 
 import serial
-from serial.tools import list_ports
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import settings as cfg  # noqa: E402
+from armapp.master_board import find_port, use_port  # noqa: E402
 from armapp.master_filter import COUNTS_PER_DEG, BaseRatio, MasterFilter, apply_map, channel_map, explain_bus  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QGridLayout, QLabel, QPushButton, QWidget,
                                QHBoxLayout, QVBoxLayout)
@@ -25,14 +25,6 @@ FULL = 26400          # counts at 3.3 V (ADS1115, +-4.096 V range)
 VOLT = 4.096 / 32768  # V per count
 NOISY = 90            # counts (~1 deg of a 300 deg pot): above this the noise shows red
 NAMES = ["J1 đế", "J2 vai", "J3 khuỷu", "J4 cổ tay", "J5 xoay"]
-
-
-def find_port():
-    for p in list_ports.comports():
-        if "303A" in (p.hwid or "").upper():
-            return p.device
-    ports = [p.device for p in list_ports.comports()]
-    return ports[0] if ports else "COM4"
 
 
 class Bar(QWidget):
@@ -243,7 +235,9 @@ def main():
     ap.add_argument("--log", default=None, help="also write every reading to this CSV file")
     a = ap.parse_args()
     app = QApplication(sys.argv)
-    w = Monitor(a.port or find_port(), a.log)
+    port = a.port or find_port() or "COM4"
+    use_port(port)
+    w = Monitor(port, a.log)
     w.show()
     sys.exit(app.exec())
 

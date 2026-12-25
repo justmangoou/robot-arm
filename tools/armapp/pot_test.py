@@ -14,10 +14,9 @@ from __future__ import annotations
 
 import statistics
 
-from .master_filter import COUNTS_PER_DEG
+from .master_filter import COUNTS_PER_DEG, RAILS
 
 FULL = 26400
-RAIL = 0.01 * FULL            # within 1 % of 0 V / 3.3 V
 STILL_S = 4.0                 # first still phase
 STILL2_S = 3.0
 P2P_GOOD = 0.5                # deg peak-to-peak standing still (median-of-3)
@@ -64,8 +63,8 @@ def still_report(vals, name):
     sk = spikes(vals)
     mean = statistics.mean(vals)
     met = {"p2p": p2p, "spikes": sk, "volt": mean / FULL * 3.3}
-    if all(v <= RAIL for v in m) or all(v >= FULL - RAIL for v in m):
-        at = "0 V" if mean <= RAIL else "3,3 V"
+    if all(v <= RAILS[0] for v in m) or all(v >= RAILS[1] for v in m):
+        at = "0 V" if mean <= RAILS[0] else "3,3 V"
         bad.append(f"{name}: đứng ở {at}. Nếu khớp không ở cuối hành trình: chân GIỮA chạm "
                    f"{'GND' if at == '0 V' else '3V3'}, hoặc chiết áp mất dây {'3V3' if at == '0 V' else 'GND'}")
     if p2p > P2P_BAD:
@@ -208,7 +207,7 @@ class PotTest:
             met["span"] = span
             if span < MIN_SPAN:
                 bad.append(f"Xoay: chỉ thấy đổi {span:.0f}° (cần ≥ {MIN_SPAN:.0f}°). Đang xoay mà số không đổi: "
-                           "chân GIỮA chưa nối vào ADS, hoặc chiết áp thiếu 3V3/GND")
+                           "chân GIỮA chưa nối vào mạch đọc, hoặc chiết áp thiếu 3V3/GND")
             if len(sv) > 3:
                 m = med3(sv)
                 jumps = sum(1 for a, b in zip(m, m[1:]) if abs(b - a) > JUMP_DEG * COUNTS_PER_DEG)
@@ -223,7 +222,7 @@ class PotTest:
                     bad.append(f"Xoay: {sk} gai: con trượt mất tiếp xúc khi chạy")
                 elif sk >= 2:
                     note.append(f"Xoay: {sk} gai (WH148 rẻ hay có, bộ lọc xử lý được)")
-                if span >= MIN_SPAN and (min(m) <= RAIL or max(m) >= FULL - RAIL):
+                if span >= MIN_SPAN and (min(m) <= RAILS[0] or max(m) >= RAILS[1]):
                     note.append("Xoay: chạm đầu 0 V / 3,3 V: khi lắp trục, chỉnh để tư thế home nằm giữa hành trình")
             for o in sorted(self.others):
                 if o in self.other_lo:
