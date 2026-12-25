@@ -355,7 +355,7 @@ def apply_map(vals: list[int], cmap: list[int]) -> list[int]:
 VOLT = 4.096 / 32768      # volts per count (ADS1115, +-4.096 V range)
 SWITCH_ON_V = 2.0         # switch above this = suck
 SWITCH_OFF_V = 1.0        # below this = release; in between: keep the last state
-SWITCH_FLIP = True        # the switch sits the other way round in its box (Vinh 25/12): 0 V = suck, 3.3 V = release
+SWITCH_FLIP = False       # Vinh 25/12: no signal (0 V, also a loose wire) = release, 3.3 V = suck. True = the other way round
 
 
 def switch_counts(raw: int, flip: bool | None = None) -> int:

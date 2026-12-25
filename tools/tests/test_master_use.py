@@ -44,7 +44,7 @@ class UseTest(unittest.TestCase):
         clock.start()
         self.addCleanup(clock.stop)
         self.now = 100.0
-        self.sw = 26400  # suction switch at release (it sits the other way round: 3.3 V)
+        self.sw = 0  # suction switch at release
         self.win = Win()
         self.m = mm.MasterMode(self.win, P, {n: (200., 1000.) for n in mm.SERVOS}, .5, .5)
 
@@ -129,19 +129,19 @@ class UseTest(unittest.TestCase):
             self.assertIsNone(self.m.hold)
         self.assertEqual(self.m.state, "follow")
 
-    def test_switch_is_the_other_way_round(self):
+    def test_switch_no_signal_means_release(self):
         self.m.enter()
         self.run_s(1.5, lambda i: [0] * 5)
         self.win.sent.clear()
-        self.sw = -2  # 0 V often reads a hair below zero
+        self.sw = 26409
         self.run_s(.5, lambda i: [0] * 5)
         self.assertEqual([c for c in self.win.sent if c[0] == "U"], ["U1"])
-        self.sw = 26409
+        self.sw = -2  # 0 V often reads a hair below zero: still a release
         self.run_s(.5, lambda i: [0] * 5)
         self.assertEqual([c for c in self.win.sent if c[0] == "U"], ["U1", "U0"])
 
     def test_does_not_start_with_the_switch_at_suck(self):
-        self.sw = 0
+        self.sw = 26400
         self.m.enter()
         self.run_s(1.5, lambda i: [0] * 5)
         self.assertEqual(self.m.state, "idle")
