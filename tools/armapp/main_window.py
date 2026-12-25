@@ -88,14 +88,11 @@ MASTER = {
                             # That pot is worn (25/12): its noise stops the base only. Off = pad's right stick
     "base_catch_up": 40.0,  # deg/s: base speed cap on its way back to the master after such a stop
     "j5": False,            # use the master's J5 pot (False: too noisy, Vinh 23/12; big arm J5 stays put)
-    # Noise gate (master_filter.NoiseGate): a noisy pot stops the whole arm (it brakes within its
-    # limits and stands still) until that pot has been clean for noise_settle_s, then it goes on.
-    "noise_window_s": 0.5,  # s looked back over
-    "noise_settle_s": 0.6,  # s clean before following again
-    "noise_jump": 8.0,      # deg in one 20 ms sample = not a hand
-    "noise_spike": 2.0,     # deg out and straight back = a spike
-    "noise_spikes": 2,      # spikes in the window = noisy
-    "noise_rough": 0.6,     # deg: median |second difference| above this = ragged (0.1 deg jitter stays well under)
+    # Spikes are filtered by master_filter.SpikeTracker (constants SPIKE_*). When it cannot tell the angle,
+    # the whole arm stops until it can (J1: the base only).
+    "catch_up": 60.0,       # deg/s: servo speed cap for catch_s after such a stop
+    "catch_s": 1.0,
+    "jump_stop": 40.0,      # deg: a joint that comes back this far away = loose wire: stop following
 }
 
 RE = {

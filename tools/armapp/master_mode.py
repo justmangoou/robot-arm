@@ -1,7 +1,7 @@
 """Master arm mode of the arm app (HANDOFF task 5): the big arm copies the master arm 1:1.
 
 The board streams "A j1 j2 j3 j4 j5 sw vref" (raw ADS1115 counts, 50 per second) after MIMIC 1.
-Each pot is filtered (master_filter.MasterFilter) and turned into a joint angle with the home
+Each pot is filtered (master_filter.SpikeTracker) and turned into a joint angle with the home
 calibration taken in tools/master_sim.py (settings.json "master": home_counts, home_deg, sign).
 
 States:
@@ -26,7 +26,7 @@ import time
 
 from . import kinematics as k
 from . import settings as cfg
-from .master_filter import (BaseRatio, MasterFilter, NoiseGate, SWITCH_OFF_V, SWITCH_ON_V, VOLT, apply_map, channel_map,
+from .master_filter import (BASE_HOLD_DEG, BaseRatio, HOLD_DEG, SpikeTracker, SWITCH_OFF_V, SWITCH_ON_V, VOLT, apply_map, channel_map,
                             master_deg)
 
 JOINTS = ("base", "shoulder", "elbow", "wrist", "gripper")  # = master J1..J5
@@ -41,7 +41,7 @@ class MasterMode:
         self.limits = servo_limits
         self.carry_arm = carry_arm
         self.carry_base = carry_base
-        self.filt = MasterFilter()
+        self.pots = [SpikeTracker(BASE_HOLD_DEG if i == 0 else HOLD_DEG) for i in range(5)]
         self.ratio = BaseRatio()
         self.state = "off"
         self.msg = ""
@@ -67,11 +67,10 @@ class MasterMode:
         # joints the master drives (the base and J5 can be left out while their pots are noisy)
         off = {"base": not params.get("j1", True), "gripper": not params.get("j5", True)}
         self._set_use(n for n in JOINTS if not off.get(n))
-        p = params
-        self.gates = [NoiseGate(p["noise_window_s"], p["noise_settle_s"], p["noise_jump"], p["noise_spike"],
-                                p["noise_spikes"], p["noise_rough"]) for _ in JOINTS]
         self.hold = None          # while a pot is noisy: the spot every joint stops at (planner targets)
         self.noisy = []           # names of the joints that are noisy now
+        self.now = 0.0
+        self.t_catch = None       # end of the last whole-arm stop: servos limited to catch_up for catch_s
         self.base_hold = None     # base only: where it waits while just its own pot is noisy
         self.base_catch_up = False  # base is on its way back to the master after such a wait
         self.load()
@@ -131,7 +130,8 @@ class MasterMode:
         if self.on:
             return
         self.load()
-        self.filt.reset()
+        for f in self.pots:
+            f.reset()
         self.counts = [None] * 5
         self.state = "idle"
         self.t_ref = time.monotonic()
@@ -162,9 +162,9 @@ class MasterMode:
         self.err = None
         self.hold = None
         self.base_hold, self.base_catch_up = None, False
-        for g in self.gates:
-            g.reset()
-        self.filt.reset()  # judge the pose on fresh readings only
+        self.t_catch = None
+        for f in self.pots:  # judge the pose on fresh readings only
+            f.reset()
         self.counts = [None] * 5
         self.last_ok = 0.0
         self.t_first = None
@@ -224,11 +224,7 @@ class MasterMode:
         if len(vals) < 7:
             return
         vals = self.ratio.apply(apply_map(vals, self.cmap), now)  # base: ratiometric
-        for i, g in enumerate(self.gates):
-            g.feed(vals[i], now)
-            if g.recovered:  # clean again: smooth from clean readings only, not the noise
-                self.filt.ch[i].reset()
-        self.counts = self.filt.feed(vals[:5], now)
+        self.counts = [f.feed(v, now) for f, v in zip(self.pots, vals)]
         if vals[5] >= 0:
             self.sw = vals[5]
         if all(c is not None for c in self.counts) and min(vals[:5]) >= 0:
@@ -240,6 +236,7 @@ class MasterMode:
         now = time.monotonic() if now is None else now
         if not self.on:
             return
+        self.now = now
         self._angles()
         fresh = now - self.last_ok < self.p["lost_s"]
         self._cut_suction(now, fresh)
@@ -247,7 +244,8 @@ class MasterMode:
             if fresh:
                 if self.t_first is None:
                     self.t_first = now
-                if now - self.t_first >= self.p["settle_s"]:  # filter settled on the real pose
+                sure = not any(self.pots[JOINTS.index(n)].noisy for n in self.use)
+                if now - self.t_first >= self.p["settle_s"] and sure:  # filter settled on the real pose
                     self._begin()
                 return
             self.t_first = None
@@ -264,7 +262,8 @@ class MasterMode:
             return self.set_msg(f"MẤT TÍN HIỆU ({why}): tay máy đã dừng, đã tắt hút. Bấm \"Bắt đầu\" để chạy lại.",
                                 True)
         self._switch(now)
-        self._noise_hold()
+        if not self._noise_hold(now):
+            return
         self._step(dt, now)
         if self.state == "approach" and self.hold is None and self.base_hold is None and all(abs(self.target[n] - self.c[n]) <= self.p["arrive"] and self.v[n] == 0
                                             for n in self.use):
@@ -288,17 +287,20 @@ class MasterMode:
         if self.win.carrying:
             self.win.send("U0")
 
-    def _noise_hold(self):
+    def _noise_hold(self, now) -> bool:
         """A noisy pot: every joint brakes (within its limits) and stands still until all pots are
         clean again; then it goes on to the master's pose like a normal follow. The base pot is
-        different (worn, noisy most of the time; Vinh 25/12 wants it used): it stops the base only."""
-        self.noisy = [n for i, n in enumerate(JOINTS) if n in self.use and self.gates[i].noisy]
+        different (worn, noisy most of the time; Vinh 25/12 wants it used): it stops the base only.
+        Noisy = SpikeTracker cannot tell the angle; spikes it sees through do not stop anything.
+        A joint that comes back jump_stop away from where it was (loose wire: J4 turned 90 deg on
+        25/12) ends the following: False = stopped, nothing to do any more this tick."""
+        self.noisy = [n for i, n in enumerate(JOINTS) if n in self.use and self.pots[i].noisy]
         others = [n for n in self.noisy if n != "base"]
         if "base" in self.noisy:
             if self.base_hold is None:
                 self.base_hold = self.win.joints["base"].clamp(self._stop_at("base"))
                 if not others:
-                    self.set_msg(f"NHIỄU ở {NAMES[0]} ({self.gates[0].why}): chỉ đế đứng chờ, các khớp khác vẫn bám.", True)
+                    self.set_msg(f"NHIỄU ở {NAMES[0]} ({self.pots[0].why}): chỉ đế đứng chờ, các khớp khác vẫn bám.", True)
             self.target["base"] = self.base_hold
             self.base_catch_up = True
         elif self.base_hold is not None:
@@ -310,11 +312,20 @@ class MasterMode:
                 self.hold = {n: self._stop_at(n) for n in self.use}
                 self.hold = {n: self.win.joints[n].clamp(d) for n, d in self.hold.items()}
             self.target = dict(self.hold)
-            whys = ", ".join(f"{NAMES[JOINTS.index(n)]} ({self.gates[JOINTS.index(n)].why})" for n in self.noisy)
+            whys = ", ".join(f"{NAMES[JOINTS.index(n)]} ({self.pots[JOINTS.index(n)].why})" for n in self.noisy)
             self.set_msg(f"NHIỄU ở {whys}: tay máy đứng yên, chờ ổn định rồi đi tiếp.", True)
         elif self.hold is not None:
+            far = [f"{NAMES[JOINTS.index(n)]} {self.target[n] - self.hold[n]:+.0f}°" for n in self.servos
+                   if abs(self.target[n] - self.hold[n]) > self.p["jump_stop"]]
+            if far and self.state == "follow":
+                self.stop()
+                self.set_msg("Số đo nhảy hẳn sang chỗ khác (" + ", ".join(far) + "): đã dừng bắt chước. Kiểm tra dây "
+                             "khớp đó, đưa tay master về home rồi bấm \"Bắt đầu\".", True)
+                return False
             self.hold = None
+            self.t_catch = now
             self.set_msg("Hết nhiễu: đi tiếp." if self.state == "follow" else "Hết nhiễu: đang đi tới tư thế tay master…")
+        return True
 
     def _stop_at(self, n):
         return self.c[n] + self.v[n] * abs(self.v[n]) / (2 * self._acc(n))
@@ -370,6 +381,11 @@ class MasterMode:
         carry = self.win.carrying
         for n in self.servos:
             self.vmax[n] = self.limits[n][0] * self.p["vel"] * (self.carry_arm if carry else 1.0)
+        if self.t_catch is not None:  # just after a stop: no sudden swing to where the master is now
+            if self.now - self.t_catch > self.p["catch_s"]:
+                self.t_catch = None
+            for n in self.servos:
+                self.vmax[n] = min(self.vmax[n], self.p["catch_up"])
         base = self.win.base_speed.value() if hasattr(self.win, "base_speed") else 60.0
         self.vmax["base"] = base * self.p["base_vel"] * (self.carry_base if carry else 1.0)
         if self.base_catch_up:  # the rest of the arm kept moving meanwhile: no sudden swing

@@ -134,6 +134,89 @@ class NoiseGate:
             self.recovered = True
 
 
+# ---------- spike tracker: what drives the big arm ----------
+# Tuned 25/12 on the real J2 noise (bursts of 0.1-0.5 s, 10-25 deg off) laid over clean moves, scored on
+# other recordings: mean error 4.7 -> 1.1 deg, arm held 66 -> 6 % of the time against PotFilter + NoiseGate.
+SPIKE_ACC = 1500.0        # deg/s^2: how hard a hand speeds the joint up
+SPIKE_GOOD_DEG = 1.0      # spread of a good reading
+SPIKE_BAD_DEG = 25.0      # spread of a reading taken while the wiper has no contact
+SPIKE_START, SPIKE_STAY = 0.1, 0.8  # chance that a reading is bad after a good / after a bad one
+SPIKE_SPEED_S = 0.2       # s: while coasting without good readings the speed dies out this fast
+SPIKE_KEEP = 8            # explanations kept in parallel
+SPIKE_UNSURE_DEG = 4.0    # noisy when the explanations disagree by more than this...
+SPIKE_UNSURE_S = 0.25     # ...or there was no good reading for this long
+SPIKE_SURE_S = 0.1        # s of being sure again before noisy ends
+
+
+class SpikeTracker:
+    """One channel. Keeps several explanations of the readings side by side ("this one is good" / "this
+    one is a spike"), each with its own angle and speed, and goes with the likeliest. So it rides
+    through a burst of spikes on the good readings in between and on the speed it had. noisy = it
+    cannot tell where the joint is."""
+
+    def __init__(self, hold_deg=HOLD_DEG):
+        self.hold = hold_deg
+        self.reset()
+
+    def reset(self):
+        self.h = None             # [(log weight, deg, deg/s, Pxx, Pxv, Pvv, s without a good reading)]
+        self.out = self.t = None  # out: counts
+        self.noisy = False
+        self.why = ""
+        self.t_unsure = None
+
+    def feed(self, count, t):
+        if count is None or count < 0:  # channel failed this time: keep the last output
+            return self.out
+        z = count / COUNTS_PER_DEG
+        good2, bad2, q = SPIKE_GOOD_DEG ** 2, SPIKE_BAD_DEG ** 2, SPIKE_ACC ** 2
+        if self.h is None:
+            self.h = [(0.0, z, 0.0, bad2 / 4, 0.0, 100.0, 0.0)]
+            self.t, self.out = t, float(count)
+            return self.out
+        dt = max(1e-3, min(0.1, t - self.t))
+        self.t = t
+        fade = math.exp(-dt / SPIKE_SPEED_S)
+        new = []
+        for w, x, v, a, b, c, bad_s in self.h:
+            x += v * dt
+            v *= fade
+            a += 2 * dt * b + dt * dt * c + q * dt ** 4 / 4
+            b = (b + dt * c) * fade + q * dt ** 3 / 2
+            c = c * fade * fade + q * dt * dt
+            e = z - x
+            p_bad = SPIKE_STAY if bad_s > 0 else SPIKE_START
+            s = a + good2
+            k, kv = a / s, b / s
+            new.append((w + math.log(1 - p_bad) - (e * e / s + math.log(s)) / 2,
+                        x + k * e, v + kv * e, a * (1 - k), b * (1 - k), c - kv * b, 0.0))
+            s = a + bad2
+            new.append((w + math.log(p_bad) - (e * e / s + math.log(s)) / 2, x, v, a, b, c, bad_s + dt))
+        new.sort(key=lambda h: -h[0])
+        top = new[0][0]
+        keep = []
+        for h in new:
+            if len(keep) >= SPIKE_KEEP or h[0] < top - 12:
+                break
+            if not any(abs(h[1] - g[1]) < 0.3 and abs(h[2] - g[2]) < 15 and (h[6] > 0) == (g[6] > 0) for g in keep):
+                keep.append((h[0] - top,) + h[1:])
+        self.h = keep
+        ws = [math.exp(h[0]) for h in keep]
+        total = sum(ws)
+        x = sum(w * h[1] for w, h in zip(ws, keep)) / total
+        spread = math.sqrt(sum(w * (h[3] + (h[1] - x) ** 2) for w, h in zip(ws, keep)) / total)
+        if spread > SPIKE_UNSURE_DEG or keep[0][6] > SPIKE_UNSURE_S:
+            self.t_unsure = t
+            self.noisy = True
+            self.why = f"không chắc góc, ±{spread:.0f}°"
+        elif self.noisy and t - self.t_unsure >= SPIKE_SURE_S:
+            self.noisy = False
+        out = self.out / COUNTS_PER_DEG  # standing still, the output does not move at all
+        if abs(x - out) > self.hold:
+            self.out = (x - math.copysign(self.hold, x - out)) * COUNTS_PER_DEG
+        return self.out
+
+
 TRACK_MEDIAN = 3          # samples: a lone spike never shows; costs one sample (20 ms)
 TRACK_STILL_HZ = 1.5      # smoothing cutoff while standing still: takes out the grain
 TRACK_HZ_PER_DEG_S = 0.25 # cutoff added per deg/s of turning: at 40 deg/s hardly any smoothing is left

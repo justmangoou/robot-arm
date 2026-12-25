@@ -9,8 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from armapp import master_mode as mm  # noqa: E402
 
 P = dict(lost_s=.3, start_wait_s=1., settle_s=.3, home_tol=10., approach=20., arrive=.5, vel=.8, base_vel=.8,
-         base_acc=240., base_send=.05, base_lead=.1, switch_s=.05, j1=False, j5=False, noise_window_s=.5,
-         noise_settle_s=.6, noise_jump=8., noise_spike=2., noise_spikes=2, noise_rough=.6, base_catch_up=40.)
+         base_acc=240., base_send=.05, base_lead=.1, switch_s=.05, j1=False, j5=False, catch_up=60.,
+         catch_s=1., jump_stop=40., base_catch_up=40.)
 HOME = [10000, 9000, 8000, 7000, 6000]
 
 
@@ -90,6 +90,43 @@ class UseTest(unittest.TestCase):
         self.assertIsNotNone(self.m.hold)
         self.assertEqual((self.m.v["base"], self.m.v["elbow"]), (0, 0))
         self.assertLess(self.win.joints["elbow"].deg, 95)
+
+    def test_spike_bursts_on_the_shoulder_never_throw_the_arm_off(self):
+        self.m.enter()
+        self.run_s(1.5, lambda i: [0] * 5)
+        burst = [0, 0, 16, 17, 0, 15, 0, 0, 18, 0, 16, 0]  # deg off, as seen on J2 at +21 deg
+        # it may wait for a moment, but must not run after the spikes, and must end up in the right place
+        off = 0
+        for i in range(150):
+            true = min(45, i * .6)
+            self.run_s(.02, lambda _: [0, true + (burst[i % 12] if 20 < i < 70 else 0), 0, 0, 0])
+            off = max(off, self.win.joints["shoulder"].deg - 90 - true)
+        self.assertLess(off, 6)
+        self.assertAlmostEqual(self.win.joints["shoulder"].deg, 135, delta=1)
+        self.assertEqual(self.m.state, "follow")
+
+    def test_reading_that_jumps_and_stays_stops_following(self):
+        # loose 3V3 wire: J4 reads another angle from one sample to the next
+        for jump in (50, 90, -70):
+            with self.subTest(jump=jump):
+                self.setUp()
+                self.m.enter()
+                self.run_s(1.5, lambda i: [0] * 5)
+                before = self.win.joints["wrist"].deg
+                self.run_s(3, lambda i: [0, 0, 0, jump, 0])
+                self.assertEqual(self.m.state, "idle")
+                self.assertTrue(self.m.bad)
+                self.assertAlmostEqual(self.win.joints["wrist"].deg, before, delta=6)
+
+    def test_fast_hand_is_followed_without_a_stop(self):
+        import math
+        self.m.enter()
+        self.run_s(1.5, lambda i: [0] * 5)
+        for i in range(200):  # 35 deg swings, up to 180 deg/s
+            a = 35 * math.sin(i * .02 * 5.1)
+            self.run_s(.02, lambda _: [0, a, a, a, 0])
+            self.assertIsNone(self.m.hold)
+        self.assertEqual(self.m.state, "follow")
 
     def test_base_can_be_switched_on_but_not_while_following(self):
         self.assertTrue(self.m.use_joint("base", True))
