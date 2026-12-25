@@ -1,0 +1,78 @@
+"""MasterMode: which joints the master drives, and that nothing else is ever commanded."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from armapp import master_mode as mm  # noqa: E402
+
+P = dict(lost_s=.3, start_wait_s=1., settle_s=.3, home_tol=10., approach=20., arrive=.5, vel=.8, base_vel=.8,
+         base_acc=240., base_send=.05, base_lead=.1, switch_s=.05, j1=False, j5=False, noise_window_s=.5,
+         noise_settle_s=.6, noise_jump=8., noise_spike=2., noise_spikes=2, noise_rough=.6)
+HOME = [10000, 9000, 8000, 7000, 6000]
+
+
+class Win:
+    connected, carrying = True, False
+
+    def __init__(self):
+        self.sent = []
+        self.cal = NS(servos=lambda q: [90 + a for a in q])
+        self.joints = {n: NS(deg=90., clamp=lambda d: d, cmd=lambda d: f"B {d}", dragging=False, pending=None,
+                             preview=None) for n in mm.JOINTS}
+
+    def arm_ready(self):
+        return True
+
+    def angle_of(self, n):
+        return self.joints[n].deg
+
+    def send(self, c):
+        self.sent.append(c)
+
+
+class UseTest(unittest.TestCase):
+    def setUp(self):
+        cfg = {"master": {"home_counts": HOME, "home_deg": [0, 0, 0, 0, 90], "sign": [1] * 5}}
+        for target in ("load",):
+            p = mock.patch.object(mm.cfg, target, return_value=cfg)
+            p.start()
+            self.addCleanup(p.stop)
+        clock = mock.patch.object(mm.time, "monotonic", side_effect=lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.now = 100.0
+        self.win = Win()
+        self.m = mm.MasterMode(self.win, P, {n: (200., 1000.) for n in mm.SERVOS}, .5, .5)
+
+    def run_s(self, seconds, turn):
+        for i in range(round(seconds / .02)):
+            self.now += .02
+            c = [round(h + d * 88) for h, d in zip(HOME, turn(i))]
+            self.m.feed("A " + " ".join(map(str, c)) + " 0 0", self.now)
+            self.m.tick(self.now)
+
+    def test_worn_base_pot_does_not_stop_the_arm_when_left_out(self):
+        self.m.enter()
+        self.run_s(1, lambda i: [0] * 5)
+        self.assertEqual(self.m.state, "follow")
+        self.run_s(3, lambda i: [40 if i % 2 else -40, min(20, i * .4), 0, 0, 0])
+        self.assertIsNone(self.m.hold)
+        self.assertAlmostEqual(self.win.joints["shoulder"].deg, 110, delta=1)
+        self.assertFalse([c for c in self.win.sent if c.startswith("B ")])
+
+    def test_base_can_be_switched_on_but_not_while_following(self):
+        self.assertTrue(self.m.use_joint("base", True))
+        self.assertIn("base", self.m.use)
+        self.m.enter()
+        self.run_s(6, lambda i: [0] * 5)
+        self.assertEqual(self.m.state, "follow")
+        self.assertFalse(self.m.use_joint("base", False))
+        self.assertIn("base", self.m.use)
+        self.assertTrue([c for c in self.win.sent if c.startswith("B ")])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -64,17 +64,27 @@ class MasterMode:
         self.sw_since = None      # time the switch first read a new position
         self.t_ref = 0.0          # enter / Start: the master gets lost_s from here to send its first line
         self.cut = False          # suction already switched off for the current loss
-        # joints the master drives (J5 can be left out: its pot was too noisy)
         # joints the master drives (the base and J5 can be left out while their pots are noisy)
         off = {"base": not params.get("j1", True), "gripper": not params.get("j5", True)}
-        self.use = tuple(n for n in JOINTS if not off.get(n))
-        self.servos = tuple(n for n in SERVOS if n in self.use)
+        self._set_use(n for n in JOINTS if not off.get(n))
         p = params
         self.gates = [NoiseGate(p["noise_window_s"], p["noise_settle_s"], p["noise_jump"], p["noise_spike"],
                                 p["noise_spikes"], p["noise_rough"]) for _ in JOINTS]
         self.hold = None          # while a pot is noisy: the spot every joint stops at (planner targets)
         self.noisy = []           # names of the joints that are noisy now
         self.load()
+
+    def _set_use(self, names):
+        names = set(names)
+        self.use = tuple(n for n in JOINTS if n in names)
+        self.servos = tuple(n for n in SERVOS if n in names)
+
+    def use_joint(self, name: str, on: bool) -> bool:
+        """Let the master drive this joint or not. Refused (False) while the arm follows."""
+        if self.moving or self.state == "waiting":
+            return False
+        self._set_use(set(self.use) | {name} if on else set(self.use) - {name})
+        return True
 
     # ---------- calibration ----------
 

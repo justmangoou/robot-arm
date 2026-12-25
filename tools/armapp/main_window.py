@@ -84,7 +84,8 @@ MASTER = {
     "base_send": PAD_BASE_SEND,  # s: base targets at most this often
     "base_lead": PAD_BASE_LEAD,  # s: base target this far ahead of the planned position
     "switch_s": 0.05,       # s: switch must stay in its new position this long (debounce)
-    "j1": True,             # use the master's base pot (back on 23/12 for Vinh's base noise test; False = big arm base stays put)
+    "j1": False,            # master's base pot drives the base when the app opens (checkbox on the master card).
+                            # Off 25/12: that pot is worn, and its noise stops the whole arm. Off = pad's right stick
     "j5": False,            # use the master's J5 pot (False: too noisy, Vinh 23/12; big arm J5 stays put)
     # Noise gate (master_filter.NoiseGate): a noisy pot stops the whole arm (it brakes within its
     # limits and stands still) until that pot has been clean for noise_settle_s, then it goes on.
@@ -878,9 +879,14 @@ class MainWindow(QMainWindow):
         self.master_stop.clicked.connect(lambda: self.master.stop())
         self.master_sw = label("Công tắc: –")
         self.master_msg = label("", "note", wrap=True)
+        self.master_j1 = QCheckBox("Master lái đế (J1)")
+        self.master_j1.setToolTip("Tắt: đế xoay bằng cần phải tay cầm. Chiết áp J1 nhiễu sẽ làm cả tay máy đứng chờ. "
+                                  "Chỉ đổi được khi đã dừng bắt chước.")
+        self.master_j1.setChecked("base" in self.master.use)
+        self.master_j1.toggled.connect(lambda on: self.master.use_joint("base", on))
         to_pad = self._np(button("Về điều khiển Xbox", tip="Tắt tay master, tay cầm Xbox điều khiển lại toàn bộ tay máy"))
         to_pad.clicked.connect(self.toggle_master)
-        c.add(hrow(self.master_light, self.master_start, self.master_stop, 16, self.master_sw, 24, to_pad))
+        c.add(hrow(self.master_light, self.master_start, self.master_stop, 16, self.master_j1, 16, self.master_sw, 24, to_pad))
         c.add(self.master_msg)
         self.master_card = c
         return c
@@ -950,6 +956,7 @@ class MainWindow(QMainWindow):
         self.master_light.setStyleSheet("font-weight:700" + (";color:#d29922" if m.state == "approach" else ""))
         self.master_start.setEnabled(self.connected and not m.moving and m.state != "waiting")
         self.master_stop.setEnabled(m.moving)
+        self.master_j1.setEnabled(not m.moving and m.state != "waiting")
         self.master_msg.setText(m.msg)
         set_obj(self.master_msg, "bad" if m.bad else "note")
         v = m.switch_volts()
