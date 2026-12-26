@@ -9,14 +9,13 @@ at that moment are paired with the big arm's current angles (from the board, P).
 each joint = its home angle + the pot's turn since home (WH148: ~88 counts per degree), times
 the joint's sign ("Đảo" if the drawing turns the wrong way). Saved in settings.json, key "master".
 """
-import collections
 import math
 import re
 import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLayout, QFrame, QHBoxLayout, QLabel,
                                QPushButton, QVBoxLayout, QWidget)
@@ -32,7 +31,7 @@ USE_J5 = MASTER.get("j5", True)  # False: the master's J5 pot is not used (too n
 USE_J1 = MASTER.get("j1", True)  # False: the master's base pot is not used (too noisy)
 UNUSED = {i for i, on in ((0, USE_J1), (4, USE_J5)) if not on}
 from armapp.pin_finder import PinFinder  # noqa: E402
-from armapp.trace import TRACE_S, Trace  # noqa: E402
+from armapp.trace import Trace  # noqa: E402
 from armapp.joint_watch import COLORS, FAULT, JointWatch  # noqa: E402
 from armapp.master_filter import (COUNTS_PER_DEG, DrivePots, ADS_INPUTS, apply_map, channel_map,  # noqa: E402
                                   explain_bus, master_deg, BaseRatio, SWITCH_FLIP, switch_counts)
@@ -136,9 +135,7 @@ class PosBar(QWidget):
 
 
 class JointPanel(QWidget):
-    """One row per joint: name, ADS input, position, state badge, why. A click on a row picks that joint."""
-
-    picked = Signal(int)
+    """One row per joint: name, ADS input, position, state badge, why."""
 
     NAMES = ["J1  ĐẾ", "J2  VAI", "J3  KHUỶU", "J4  CỔ TAY", "J5  ĐẦU XOAY", "CÔNG TẮC"]
 
@@ -173,20 +170,6 @@ class JointPanel(QWidget):
             self.rows.append((name, ads, bar, badge, why))
         g.setColumnStretch(2, 1)
         g.setColumnStretch(4, 2)
-        self.sel = None
-        self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("Bấm vào một dòng để xem đồ thị của nó")
-
-    def mousePressEvent(self, e):
-        y = e.position().y()
-        shown = [i for i, r in enumerate(self.rows) if r[0].isVisible()]
-        if shown:
-            self.picked.emit(min(shown, key=lambda i: abs(self.rows[i][0].geometry().center().y() - y)))
-
-    def select(self, i):
-        self.sel = i
-        for j, r in enumerate(self.rows):
-            r[0].setText(("▶ " if j == i else "") + self.NAMES[j])
 
     def hide_row(self, i, hidden):
         for wdg in self.rows[i]:
@@ -307,8 +290,6 @@ class Sim(QWidget):
             for c, wdg in enumerate([labs[0], spin] + labs[1:] + [flip]):
                 grid.addWidget(wdg, i + 1, c)
             self.rows.append(labs)
-        self.sw_l = QLabel("Công tắc: –")
-        self.sw_l.setFont(big)
         home = QPushButton("Ghi chiết áp: tay master đang ở tư thế home")
         home.clicked.connect(self.set_home)
         copy = QPushButton("Góc home = góc tay lớn hiện tại")
@@ -337,14 +318,18 @@ class Sim(QWidget):
             to_app.setToolTip("Đóng cửa sổ này, mở app tay máy (tay cầm Xbox) trên cùng cổng")
             to_app.clicked.connect(lambda: to_arm_app(self.port, self))
             tools_row.addWidget(to_app)
-        # graph of the joint picked in the panel; the angle table is for setting up home, folded away
-        self.traces = [collections.deque() for _ in range(6)]  # (t, raw, filtered) per row
-        self.trace = Trace(300, 150)
-        self.trace.setMaximumHeight(210)
-        self.trace_l = QLabel()
-        self.trace_l.setFont(big)
+        # live graphs of J1..J4; the angle table is for setting up home, folded away
+        self.traces = [Trace(220, 110) for _ in range(4)]
+        self.trace_l = [QLabel(JointPanel.NAMES[i]) for i in range(4)]
         self.trace_t = 0.0
-        self.panel.picked.connect(self.pick)
+        tgrid = QGridLayout()
+        tgrid.setHorizontalSpacing(10)
+        for i, (tr, lab) in enumerate(zip(self.traces, self.trace_l)):
+            tr.setMaximumHeight(150)
+            tr.setToolTip("Xám = số thô, xanh = sau lọc (tay lớn bám đường này). 10 giây gần nhất.")
+            tgrid.addWidget(lab, i // 2 * 2, i % 2)
+            tgrid.addWidget(tr, i // 2 * 2 + 1, i % 2)
+            tgrid.setColumnStretch(i % 2, 1)
         self.setup_btn = QPushButton()
         self.setup_btn.setCheckable(True)
         self.setup_btn.toggled.connect(self.show_setup)
@@ -410,9 +395,7 @@ class Sim(QWidget):
         self.normal_box = QWidget()
         nb = QVBoxLayout(self.normal_box)
         nb.setContentsMargins(0, 0, 0, 0)
-        nb.addWidget(self.trace_l)
-        nb.addWidget(self.trace)
-        nb.addWidget(self.sw_l)
+        nb.addLayout(tgrid)
         nb.addWidget(home)
         nb.addWidget(self.setup_btn)
         self.setup_box = QWidget()
@@ -438,7 +421,6 @@ class Sim(QWidget):
             for c in range(grid.columnCount()):
                 grid.itemAtPosition(5, c).widget().hide()
         self.show_setup(False)
-        self.pick(1)
         self.show_home()
 
         self.link.write(b"P\n")
@@ -447,36 +429,29 @@ class Sim(QWidget):
 
     # ---------- graph ----------
 
-    def pick(self, i):
-        self.panel.select(i)
-        self.trace.pts = self.traces[i]
-        self.trace.update()
-
     def show_setup(self, on):
         self.setup_box.setVisible(on)
         self.home_l.setVisible(on or self.home_counts is None)
         self.setup_btn.setText("Ẩn bảng góc home ▴" if on else "Chỉnh góc home, đảo chiều ▾")
 
     def add_trace(self, now, vals):
-        for i, q in enumerate(self.traces):
-            if vals[i] >= 0 or i == 5:
-                q.append((now, max(0, vals[i]), self.counts[i] if i < 5 else None))
-            while q and now - q[0][0] > TRACE_S:
-                q.popleft()
+        for i, tr in enumerate(self.traces):
+            if vals[i] >= 0:
+                tr.add(now, vals[i], self.counts[i])
 
-    def render_trace(self, now, turned, cmd):
-        if now - self.trace_t < 0.06:  # the arm's control loop shares this thread: draw no more than needed
+    def render_traces(self, now, turned, cmd):
+        if now - self.trace_t < 0.1:  # the arm's control loop shares this thread: draw no more than needed
             return
         self.trace_t = now
-        i = self.panel.sel
-        text = JointPanel.NAMES[i]
-        if i < 5 and turned is not None and i not in self.unused:
-            lo, hi = self.board.get(SERVO[i], (0, -1e9, 1e9))[1:]
-            text += f":  {turned[i]:+.1f}° từ home  →  tay lớn {cmd[i]:.1f}°"
-            if not lo <= cmd[i] <= hi:
-                text += "  (NGOÀI GIỚI HẠN)"
-        self.trace_l.setText(text)
-        self.trace.update()
+        for i, (tr, lab) in enumerate(zip(self.traces, self.trace_l)):
+            text = JointPanel.NAMES[i]
+            if turned is not None and i not in self.unused:
+                lo, hi = self.board.get(SERVO[i], (0, -1e9, 1e9))[1:]
+                text += f"   {turned[i]:+.1f}° → tay lớn {cmd[i]:.1f}°"
+                if not lo <= cmd[i] <= hi:
+                    text += "  NGOÀI GIỚI HẠN"
+            lab.setText(text)
+            tr.update()
 
     # ---------- home / sign ----------
 
@@ -697,9 +672,6 @@ class Sim(QWidget):
             self.status.setText("● Mất tín hiệu tay master: "
                                 + (self.err if now - self.err_t < 3 else "bấm \"Khởi động lại kết nối\"") + i2c)
         self.status.setStyleSheet("color:#3fb950" if ok and not self.link.status() else "color:#ff7b72")
-        suck = ok and self.sw is not None and self.sw * VOLT > 2.0  # no signal = off
-        self.sw_l.setText("Công tắc: HÚT" if suck else "Công tắc: NHẢ")
-        self.sw_l.setStyleSheet("color:#ffa657" if suck else "color:#3fb950")
         big = self.big_now()
         self.side.big = big[1:4] if big else None
         self.side.home = [s.value() for s in self.home_spin[1:4]]
@@ -734,7 +706,7 @@ class Sim(QWidget):
         self.render_panel(now, ok)
         self.side.update()
         self.dial_b.update()
-        self.render_trace(now, turned, cmd)
+        self.render_traces(now, turned, cmd)
 
     def closeEvent(self, e):
         self.link.close()

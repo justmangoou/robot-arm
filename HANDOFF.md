@@ -359,6 +359,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+- 2026-12-26 — coder — Vinh: trang tay master hiện **cùng lúc 4 đồ thị J1–J4** (2 × 2) thay bảng góc, không phải bấm chọn từng dòng (thay cách làm ở dòng dưới). Thử bằng bản ghi thật phát lại, chưa thử với board.
 - 2026-12-26 — coder — Vinh: **đồ thị chiết áp nằm luôn trong trang tay master của app** (`armapp/trace.py`, dùng chung với `master_pottest.py`). Bấm vào dòng J1…J4 / công tắc → đồ thị 10 s của dòng đó hiện bên dưới (xám = thô, xanh = sau lọc; trang này giờ dùng `DrivePots` = đúng bộ lọc đang lái tay lớn). Bảng góc home + Đảo giấu sau nút "Chỉnh góc home, đảo chiều". Bỏ hình tròn J5 và dòng J5 (J5 vẫn lái bằng LB/RB; `MASTER["j5"] = True` thì dòng hiện lại). Thử bằng bản ghi thật phát lại trong cửa sổ app, chưa thử với board.
 - 2026-12-25 — coder — Vinh chốt: công tắc hút **không có tín hiệu (0 V) = NHẢ**, 3,3 V = HÚT. `SWITCH_FLIP = False` (bỏ đảo chiều ở dòng dưới); giữ phần sửa lỗi 0 V đọc −1/−2 bị bỏ qua. Test 34/34, chưa thử trên tay thật.
 - 2026-12-25 — coder — Vinh: **đảo chiều công tắc hút** (lắp ngược): 0 V = HÚT, 3,3 V = NHẢ. `master_filter.SWITCH_FLIP = True` + `switch_counts()`, dùng chung cho app, sim, pottest, monitor. Sửa lỗi: phía 0 V hay đọc −1/−2, trước đây app bỏ qua nên trạng thái công tắc có thể kẹt. Lưu ý: đứt dây tín hiệu công tắc (0 V) giờ đọc thành HÚT. Test 34/34, chưa thử trên tay thật.
