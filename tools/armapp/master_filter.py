@@ -217,6 +217,24 @@ class SpikeTracker:
         return self.out
 
 
+class DrivePots:
+    """The five pots the way master mode filters them before they drive the big arm."""
+
+    def __init__(self):
+        self.ch = [SpikeTracker(BASE_HOLD_DEG if i == 0 else HOLD_DEG) for i in range(5)]
+
+    @property
+    def noisy(self):
+        return [f.noisy for f in self.ch]
+
+    def reset(self):
+        for f in self.ch:
+            f.reset()
+
+    def feed(self, counts, t):
+        return [f.feed(v, t) for f, v in zip(self.ch, counts)]
+
+
 TRACK_MEDIAN = 3          # samples: a lone spike never shows; costs one sample (20 ms)
 TRACK_STILL_HZ = 1.5      # smoothing cutoff while standing still: takes out the grain
 TRACK_HZ_PER_DEG_S = 0.25 # cutoff added per deg/s of turning: at 40 deg/s hardly any smoothing is left

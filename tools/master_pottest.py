@@ -9,14 +9,13 @@ text: hands off 4 s, turn slowly end to end and back, hands off 3 s. Result: Đ�
 HỎNG with the reasons (see armapp/pot_test.py). Inputs of pots not soldered yet float: ignore them.
 Each result is appended to pot_tests.log in the repo root (not in git).
 """
-import collections
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
                                QWidget)
 
@@ -28,71 +27,12 @@ from armapp.joint_watch import COLORS, JointWatch  # noqa: E402
 from armapp.master_filter import (ADS_INPUTS, SOURCE, CleanPots, apply_map, channel_map, explain_bus,  # noqa: E402
                                   switch_counts)
 from armapp.main_window import MASTER  # noqa: E402
+from armapp.trace import Trace  # noqa: E402
 from armapp.master_link import Link, switch_to, to_arm_app  # noqa: E402
 
 LOG = Path(__file__).resolve().parents[1] / "pot_tests.log"
 NAMES = ["J1 ĐẾ", "J2 VAI", "J3 KHUỶU", "J4 CỔ TAY", "J5 ĐẦU XOAY", "CÔNG TẮC"]
 SKIP = set() if MASTER.get("j5", True) else {4}   # J5 left out for now (MASTER in main_window.py)
-TRACE_S = 10.0
-
-
-class Trace(QWidget):
-    """Last TRACE_S seconds of one input, raw. y auto-zooms so noise is visible (at least 4 deg tall)."""
-
-    def __init__(self):
-        super().__init__()
-        self.pts = collections.deque()
-        self.setMinimumSize(500, 220)
-
-    def add(self, t, v, clean=None):
-        """clean: the filtered value, None = draw the raw line only."""
-        self.pts.append((t, v, clean))
-        while self.pts and t - self.pts[0][0] > TRACE_S:
-            self.pts.popleft()
-
-    def clear(self):
-        self.pts.clear()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height()
-        p.fillRect(0, 0, w, h, QColor("#0d1117"))
-        if len(self.pts) < 2:
-            p.setPen(QColor("#6e7681"))
-            p.drawText(self.rect(), Qt.AlignCenter, "chưa có số đo")
-            return
-        vs = [v for _, v, _ in self.pts]
-        lo, hi = min(vs), max(vs)
-        need = 4 * pt.COUNTS_PER_DEG
-        if hi - lo < need:
-            mid = (hi + lo) / 2
-            lo, hi = mid - need / 2, mid + need / 2
-        pad = (hi - lo) * 0.08
-        lo, hi = lo - pad, hi + pad
-        t1 = self.pts[-1][0]
-
-        def xy(t, v):
-            return QPointF(w - (t1 - t) / TRACE_S * w, h - (v - lo) / (hi - lo) * h)
-
-        for rail in (0, pt.FULL):           # 0 V / 3.3 V lines when in view
-            if lo <= rail <= hi:
-                p.setPen(QPen(QColor("#ff7b72"), 1, Qt.DashLine))
-                y = xy(t1, rail).y()
-                p.drawLine(0, int(y), w, int(y))
-        both = self.pts[-1][2] is not None
-        p.setPen(QPen(QColor("#4b5563" if both else "#58a6ff"), 1.5))
-        pts = [xy(t, v) for t, v, _ in self.pts]
-        for a, b in zip(pts, pts[1:]):
-            p.drawLine(a, b)
-        if both:
-            p.setPen(QPen(QColor("#3fb950"), 2.5))
-            pts = [xy(t, c) for t, _, c in self.pts if c is not None]
-            for a, b in zip(pts, pts[1:]):
-                p.drawLine(a, b)
-        p.setPen(QColor("#8b949e"))
-        p.drawText(6, 16, f"{hi / pt.FULL * 3.3:.3f} V")
-        p.drawText(6, h - 6, f"{lo / pt.FULL * 3.3:.3f} V   (cao {pt.deg(hi - lo):.1f}°, {TRACE_S:.0f} s gần nhất)")
 
 
 class PotTester(QWidget):
