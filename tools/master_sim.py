@@ -18,7 +18,7 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QGridLayout, QFrame, QHBoxLayout, QLabel,
-                               QPushButton, QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from armapp import kinematics as k  # noqa: E402
@@ -42,6 +42,7 @@ M_L1, M_L2, M_L4 = 57.5, 60.0, 58.0
 # J3 +-107, J4 -27, CAD sign). In tilts (+ = leaning forward): shoulder leans back 68, elbow folds
 # forward 107, wrist 27 -> the "Z" pose in Vinh's photo (22/12). Easy to find again by hand.
 STOP_HOME_TILTS = (-68.0, 107.0, 27.0)
+HOME_CHECK_DEG = 15.0  # a new home this far from the saved one (J2..J4): ask first
 JOINTS = ["J1 đế", "J2 vai", "J3 khuỷu", "J4 cổ tay", "J5 xoay"]
 SERVO = ["base", "shoulder", "elbow", "wrist", "gripper"]
 RE_SERVO = re.compile(r"^S(\d) +(\S+) +(-?[\d.]+)( off)?\s+\(GPIO\d+, (-?[\d.]+) to (-?[\d.]+)\)")
@@ -333,6 +334,7 @@ class Sim(QWidget):
         self.setup_btn = QPushButton()
         self.setup_btn.setCheckable(True)
         self.setup_btn.toggled.connect(self.show_setup)
+        self.locked = [home, self.setup_btn, pins, restart]  # not while the arm follows
         self.home_l = QLabel()
         self.home_l.setStyleSheet("color:#8b949e")
         self.home_l.setWordWrap(True)
@@ -434,6 +436,13 @@ class Sim(QWidget):
         self.home_l.setVisible(on or self.home_counts is None)
         self.setup_btn.setText("Ẩn bảng góc home ▴" if on else "Chỉnh góc home, đảo chiều ▾")
 
+    def lock(self, on):
+        """The arm is following: no change of home, direction or wiring under it."""
+        if on and self.setup_btn.isChecked():
+            self.setup_btn.setChecked(False)
+        for wdg in self.locked:
+            wdg.setEnabled(not on)
+
     def add_trace(self, now, vals):
         for i, tr in enumerate(self.traces):
             if vals[i] >= 0:
@@ -449,7 +458,7 @@ class Sim(QWidget):
                 lo, hi = self.board.get(SERVO[i], (0, -1e9, 1e9))[1:]
                 text += f"   {turned[i]:+.1f}° → tay lớn {cmd[i]:.1f}°"
                 if not lo <= cmd[i] <= hi:
-                    text += "  NGOÀI GIỚI HẠN"
+                    text += f"  (tay lớn chỉ tới {min(max(cmd[i], lo), hi):.0f}°)"
             lab.setText(text)
             tr.update()
 
@@ -468,6 +477,8 @@ class Sim(QWidget):
             self.home_l.setText("Chưa ghi được: chưa có số đo tay master.")
             self.home_l.show()
             return
+        if self.home_counts is not None and not self.home_now_ok():
+            return
         self.home_counts = [round(c, 1) for c in self.counts]
         if self.home_deg is None:
             self.home_deg = [s.value() for s in self.home_spin]
@@ -476,6 +487,21 @@ class Sim(QWidget):
         if not self.setup_btn.isChecked():
             self.home_l.setText(f"Đã ghi chiết áp ở tư thế home lúc {time.strftime('%H:%M:%S')}.")
         self.home_l.show()
+
+    def home_now_ok(self) -> bool:
+        """Home is always the same pose (arm folded on its stops), so J2..J4 should read about the same as
+        last time. The base has no stop: not checked. Ask before saving something else."""
+        far = [f"{JOINTS[i]} {(self.counts[i] - self.home_counts[i]) / COUNTS_PER_DEG:+.0f}°" for i in (1, 2, 3)
+               if abs(self.counts[i] - self.home_counts[i]) > HOME_CHECK_DEG * COUNTS_PER_DEG]
+        if not far:
+            return True
+        q = QMessageBox.question(
+            self, "Ghi home",
+            "Tư thế này khác home đã lưu: " + ", ".join(far) + ".\n\nHome phải là tư thế gập hết: vai ngả sau hết, "
+            "khuỷu gập hết, cổ tay chạm chặn. Ghi sai thì tay lớn sẽ lệch đúng chừng đó.\n\n"
+            "Tay master đang ĐÚNG tư thế gập hết và vẫn muốn ghi?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return q == QMessageBox.Yes
 
     def copy_big(self):
         big = self.big_now()

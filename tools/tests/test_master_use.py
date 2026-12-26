@@ -8,7 +8,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from armapp import master_mode as mm  # noqa: E402
 
-P = dict(lost_s=.3, start_wait_s=1., settle_s=.3, home_tol=10., approach=20., arrive=.5, vel=.8, base_vel=.8,
+P = dict(lost_s=.3, start_wait_s=1., settle_s=.3, noisy_wait_s=3., home_tol=10., approach=20., arrive=.5, vel=.8, base_vel=.8,
          base_acc=240., base_send=.05, base_lead=.1, switch_s=.05, j1=False, j5=False, catch_up=60.,
          catch_s=1., jump_stop=40., base_catch_up=40.)
 HOME = [10000, 9000, 8000, 7000, 6000]
@@ -146,6 +146,13 @@ class UseTest(unittest.TestCase):
         self.run_s(1.5, lambda i: [0] * 5)
         self.assertEqual(self.m.state, "idle")
         self.assertFalse([c for c in self.win.sent if c[0] == "U" or c.startswith("JS")])
+
+    def test_noisy_pot_at_start_gives_up_with_a_message(self):
+        self.m.enter()
+        self.run_s(5, lambda i: [0, 40 if i % 2 else -40, 0, 0, 0])
+        self.assertEqual(self.m.state, "idle")
+        self.assertTrue(self.m.bad)
+        self.assertFalse([c for c in self.win.sent if c.startswith(("JS", "B "))])
 
     def test_base_can_be_switched_on_but_not_while_following(self):
         self.assertTrue(self.m.use_joint("base", True))

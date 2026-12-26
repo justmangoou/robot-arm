@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QIcon
+from shiboken6 import isValid
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
@@ -74,6 +75,7 @@ SYNC_STEP = 0.9         # and at most this share of PAD_JOINT_SPEED, so a pad st
 MASTER = {
     "lost_s": 0.3,          # s without a valid "A" line (or an "A ERR"): stop where it is
     "start_wait_s": 1.0,    # s to wait for the first "A" line after MIMIC 1
+    "noisy_wait_s": 3.0,    # s to wait at Start for a noisy pot before giving up
     "settle_s": 0.3,        # s of readings before the start pose is judged (filter settled)
     "home_tol": 10.0,       # deg: every master joint this close to its home pose to start
     "approach": 20.0,       # deg/s: slow first move to the master's pose (all joints arrive together)
@@ -971,6 +973,11 @@ class MainWindow(QMainWindow):
         v = m.switch_volts()
         self.master_sw.setText("Công tắc: NHẢ (không có tín hiệu)" if v is None or m.cut else
                                f"Công tắc: {'HÚT' if v > 2.0 else 'NHẢ' if v < 1.0 else 'lưng chừng'}")
+        if self.sim is not None:
+            self.sim.lock(m.moving or m.state == "waiting")
+            for n, j in self.joints.items():  # its grey arm = where the big arm is now, not the last P reply
+                if j.deg is not None or j.preview is not None:
+                    self.sim.board[n] = (self.angle_of(n), j.lo, j.hi)
         if m.moving:  # sliders and drawing follow the planned pose
             for n in MASTER_JOINTS:
                 if n in m.c and n in self.joints:
@@ -1036,6 +1043,9 @@ class MainWindow(QMainWindow):
             self.sim_link.set_port(port_name, why)
         self.status.setText(f"Đã kết nối {port_name}" if on else (why or "Chưa kết nối"))
         set_obj(self.status, "statusOn" if on else "status")
+        # the limit rows are rebuilt when the board reports its joints: forget their deleted buttons
+        # (touching one raises, and the arm would not hear that the port is gone)
+        self.needs_port = [w for w in self.needs_port if isValid(w)]
         for w in self.needs_port:
             w.setEnabled(on)
         for j in self.joints.values():

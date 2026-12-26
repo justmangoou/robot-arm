@@ -243,9 +243,13 @@ class MasterMode:
             if fresh:
                 if self.t_first is None:
                     self.t_first = now
-                sure = not any(self.pots[JOINTS.index(n)].noisy for n in self.use)
-                if now - self.t_first >= self.p["settle_s"] and sure:  # filter settled on the real pose
+                noisy = [NAMES[JOINTS.index(n)] for n in self.use if self.pots[JOINTS.index(n)].noisy]
+                if now - self.t_first >= self.p["settle_s"] and not noisy:  # filter settled on the real pose
                     self._begin()
+                elif now - self.t_first > self.p["noisy_wait_s"]:
+                    self.state = "idle"
+                    self.set_msg(f"Chưa bắt đầu: {', '.join(noisy)} đang nhiễu, không biết góc thật. Xoay nhẹ khớp đó "
+                                 "qua chỗ khác rồi về home, bấm lại \"Bắt đầu\".", True)
                 return
             self.t_first = None
             if now - self.t_wait > self.p["start_wait_s"]:
