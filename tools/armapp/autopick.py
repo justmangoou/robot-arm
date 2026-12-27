@@ -250,19 +250,16 @@ class AutoPick:
                 w.send("U1" if a[1] else "U0")
             elif kind == "j5":
                 # turns while the arm travels; the wait before going down covers it too
-                from .main_window import CARRY_ARM, SERVO_LIMITS  # noqa: PLC0415
+                from .main_window import CARRY_J5, SERVO_LIMITS  # noqa: PLC0415
                 vmax, amax = SERVO_LIMITS["gripper"]
                 if w.carrying:
-                    vmax, amax = vmax * CARRY_ARM, amax * CARRY_ARM
+                    vmax *= CARRY_J5
                 d = abs(a[1] - w.angle_of("gripper"))
                 self.j5_ready = now + d / vmax + vmax / amax + 0.2
                 w.send(f"S3 {a[1]:.1f}")
             elif kind == "base":
                 d = abs(a[1] - w.angle_of("base"))
                 v = max(10.0, float(w.base_speed.value()))
-                if w.carrying:  # the board turns the base slower while the suction is on
-                    from .main_window import CARRY_BASE  # noqa: PLC0415
-                    v *= CARRY_BASE
                 self.base_ready = now + d / v + 1.0 / 6.0
                 w.send(f"B {a[1]:.2f}")
             elif kind == "line":
@@ -279,10 +276,8 @@ class AutoPick:
     def _line(self, x1, z1, v):
         """Tilts along a straight tip line from the planned position, cosine speed profile,
         tool parallel to the floor, slow enough for every servo (SERVO_LIMITS)."""
-        from .main_window import CARRY_ARM, MIN_BEND, SERVO_LIMITS  # noqa: PLC0415
+        from .main_window import MIN_BEND, SERVO_LIMITS  # noqa: PLC0415
         w = self.w
-        if w.carrying:
-            v *= CARRY_ARM
         x0, z0 = self.pos
         phi = w.wanted_phi() if w.wanted_phi() is not None else 180.0
         bend = 1 if self.q[1] >= 0 else -1
@@ -306,7 +301,7 @@ class AutoPick:
                     wgt = (i + 1) / blend
                     path[i] = [self.q[j] + (path[i][j] - self.q[j]) * wgt for j in range(3)]
             prev, worst = w.cal.servos(self.q), 0.0
-            cap = 0.7 * (CARRY_ARM if w.carrying else 1.0)
+            cap = 0.7
             for q in path:
                 sv = w.cal.servos(q)
                 for i, nme in enumerate(k.ARM):

@@ -97,8 +97,7 @@ bool Console::runWord(const char *word) {
     Serial.print("stop\r\n");
   } else if (is("U1") || is("U0")) {
     suction_.set(is("U1"));
-    base_.setCarry(suction_.isOn());  // carrying: slower (config.h section 5)
-    servos_.setCarry(suction_.isOn());
+    servos_.setCarry(suction_.isOn());  // carrying: J5 slower (config.h section 5)
     Serial.printf("suction %s\r\n", suction_.isOn() ? "on" : "off");
   } else if (is("MIMIC 1") || is("MIMIC 0")) {
     master_.enable(is("MIMIC 1"));

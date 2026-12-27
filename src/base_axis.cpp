@@ -25,17 +25,8 @@ void BaseAxis::applyScale(float scale) {
 }
 
 void BaseAxis::applySpeed() {
-  float v = speed_ * (carry_ ? kCarryBaseSpeed : 1.0f);
-  stepper_.setMaxSpeed(v * stepsPerDeg());
-  stepper_.setAcceleration(v * kBaseAccelFactor * stepsPerDeg());
-}
-
-// Allowed while moving: AccelStepper picks up the new speed on its next step.
-void BaseAxis::setCarry(bool on) {
-  if (on != carry_) {
-    carry_ = on;
-    applySpeed();
-  }
+  stepper_.setMaxSpeed(speed_ * stepsPerDeg());
+  stepper_.setAcceleration(speed_ * kBaseAccelFactor * stepsPerDeg());
 }
 
 void BaseAxis::setup() {

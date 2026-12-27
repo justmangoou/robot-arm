@@ -46,7 +46,7 @@ class UseTest(unittest.TestCase):
         self.now = 100.0
         self.sw = 0  # suction switch at release
         self.win = Win()
-        self.m = mm.MasterMode(self.win, P, {n: (200., 1000.) for n in mm.SERVOS}, .5, .5)
+        self.m = mm.MasterMode(self.win, P, {n: (200., 1000.) for n in mm.SERVOS}, .5)
 
     def run_s(self, seconds, turn):
         for i in range(round(seconds / .02)):

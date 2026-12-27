@@ -9,6 +9,8 @@
 #include <Preferences.h>
 #include "config.h"
 
+constexpr int kGripper = 3;  // S3 = J5
+
 class ServoJoints {
  public:
   void setup();   // nothing moves yet
@@ -27,7 +29,7 @@ class ServoJoints {
   // against a stop it was driven into. The next command wakes it again from its last angle.
   void release(int n);
   void printStatus() const;
-  // Suction on: top speed and acceleration x kCarryServoSpeed (also for moves already running).
+  // Suction on: J5's top speed x kCarryJ5Speed (also for a move already running).
   void setCarry(bool on);
 
   // Saved poses: home (arm straight up) and reach (stretched out flat, tool pointing down).
@@ -90,5 +92,9 @@ class ServoJoints {
   uint32_t lastUpdateMs_ = 0;
   uint32_t lastWakeMs_ = 0;
   bool anyWoken_ = false;
-  float speedScale_ = 1.0f;  // kCarryServoSpeed while carrying
+  // Share of its top speed joint n may use now.
+  float speedScale(int n) const {
+    return carry_ && n == kGripper ? kCarryJ5Speed : 1.0f;
+  }
+  bool carry_ = false;  // suction on
 };

@@ -40,11 +40,11 @@ class Board(QObject):
 class Ramp:
     """ServoJoints::ramp(), streaming branch (src/servo_joints.cpp)."""
 
-    def __init__(self, pose, carry):
+    def __init__(self, pose):
         self.p, self.t = list(pose), list(pose)
         self.v, self.ff, self.age = [0.0] * 3, [0.0] * 3, 9
         lim = [m.SERVO_LIMITS[n] for n in k.ARM]
-        self.top, self.acc = [a * carry for a, _ in lim], [b * carry for _, b in lim]
+        self.top, self.acc = [a for a, _ in lim], [b for _, b in lim]
 
     def tick(self, cmds):
         self.age += 1
@@ -114,7 +114,7 @@ class PadLimits(unittest.TestCase):
     def drive(self, start, moves, carry):
         """Yields (board, new commands) every 20 ms tick."""
         cls, w = type(self), self.w
-        fw = Ramp(start, m.CARRY_ARM if carry else 1.0)
+        fw = Ramp(start)
         with mock.patch.object(m.time, "monotonic", lambda: cls.now):
             w.pad_t = cls.now
             for sec, stick in moves:
@@ -162,7 +162,7 @@ class PadLimits(unittest.TestCase):
             for btn, way in (("rb", 1), ("lb", -1), ("right", 1), ("left", -1)):
                 for hold in (0.06, 0.2, 0.5, 1.0, 2.5):  # the longest one runs into the limit
                     self.assertIsNotNone(self.place(165, 90, carry))
-                    lim = (top * 0.9, acc * 0.9) if carry else (top, acc)
+                    lim = (top * m.CARRY_J5, acc) if carry else (top, acc)
                     pos = tgt = 90.0
                     vel = ff = 0.0
                     path = [pos]
@@ -184,6 +184,22 @@ class PadLimits(unittest.TestCase):
                     self.assertLess((max(p * way for p in path) - path[-1] * way), 0.1, msg)
                     released = path[round(hold / 0.02)]
                     self.assertLess(abs(path[-1] - released), 9.0, msg)
+
+    def test_suction_slows_only_j5(self):
+        def cmds(carry, **stick):
+            for _ in self.drive([0] * 3, ((0.5, {}),), carry):  # finish what the last case left moving
+                pass
+            self.assertIsNotNone(self.place(165, 90, carry))
+            return [c for _, new in self.drive([0] * 3, ((0.8, stick), (0.5, {})), carry) for c in new]
+        def top(cs):
+            return max(abs(float(c.split(":")[1])) for c in cs if c.startswith("JS * * *"))
+        for stick in (dict(lx=1.0), dict(ly=1.0), dict(held={"x"}), dict(held={"y"})):
+            self.assertEqual(cmds(False, **stick), cmds(True, **stick), stick)
+        full = self.w.s["pad"]["j5_speed"]
+        self.assertAlmostEqual(top(cmds(False, held={"right"})), full, delta=0.2)
+        self.assertAlmostEqual(top(cmds(True, held={"right"})), full * m.CARRY_J5, delta=0.2)
+        for carry in (False, True):  # LT: its own slow speed, the same with and without a part
+            self.assertAlmostEqual(top(cmds(carry, held={"right"}, lt=1.0)), m.PAD_SLOW["j5"], delta=0.2)
 
     def test_dpad_turns_only_j5(self):
         def send(*moves):

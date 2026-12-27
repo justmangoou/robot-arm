@@ -28,8 +28,6 @@ class BaseAxis {
   void printScale();
   void setSpeed(float degPerSec);  // saved
   void printSpeed();
-  // Suction on: speed and acceleration x kCarryBaseSpeed (also for a move already running).
-  void setCarry(bool on);
 
   void printStatus();
 
@@ -46,13 +44,12 @@ class BaseAxis {
   float stepsPerDeg() const;
   long toSteps(float deg) const;
   void applyScale(float scale);  // keeps the current angle and the speed in deg/s
-  void applySpeed();             // speed_ (x kCarryBaseSpeed when carrying) to the stepper
+  void applySpeed();             // speed_ to the stepper
 
   AccelStepper stepper_;
   Preferences prefs_;
   float scale_ = 1.0f;
   float speed_ = kBaseDefaultSpeed;  // deg/s
-  bool carry_ = false;               // suction on: slower
   bool moving_ = false;              // a move is running (to report its end once)
   bool unsaved_ = false;             // stopped, position not yet written to flash
   uint32_t stoppedMs_ = 0;

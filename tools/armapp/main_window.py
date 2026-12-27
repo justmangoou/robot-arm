@@ -27,10 +27,9 @@ from .master_mode import JOINTS as MASTER_JOINTS, MasterMode
 from .views import SideView, TopView
 
 SEND_INTERVAL = 0.080   # s: while dragging, at most one command this often
-# Carrying (suction on): share of the normal speed. Same as kCarryBaseSpeed / kCarryServoSpeed
-# in include/config.h, which the board applies to its own moves.
-CARRY_BASE = 0.5   # base: half speed
-CARRY_ARM = 0.9    # arm (tip, lift, auto-run lines): 10 % slower
+# Carrying (suction on): only J5 turns slower, at this share of its normal speed (Vinh 27/12). Same as
+# kCarryJ5Speed in include/config.h, which the board applies to its own moves.
+CARRY_J5 = 0.5
 PAD_HZ = 50             # gamepad control loop
 PAD_SEND = 0.015        # s: gamepad stream: every tick (50 Hz), so the board sees a steady speed
 PAD_BASE_SEND = 0.050   # s: base targets from the gamepad (20 Hz)
@@ -363,7 +362,7 @@ class MainWindow(QMainWindow):
         self.arm_vel = None
         self.pad_t = time.monotonic()
         self.needs_port: list[QWidget] = []
-        self.master = MasterMode(self, MASTER, SERVO_LIMITS, CARRY_ARM, CARRY_BASE)
+        self.master = MasterMode(self, MASTER, SERVO_LIMITS, CARRY_J5)
         self.master_t = time.monotonic()
         self.master_ui_t = 0.0
 
@@ -2226,7 +2225,7 @@ class MainWindow(QMainWindow):
             "x": gp.expo(st.lx, PAD_EXPO) * tip,
             "z": gp.expo(st.ly, PAD_EXPO) * tip,
             "b": gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
-            "j5": self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
+            "j5": self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self._j5_speed()),
             # free mode: right stick up turns the tool towards forward (smaller direction angle)
             "phi": -gp.expo(st.ry) * (PAD_SLOW["phi"] if slow else PAD_TOOL_SPEED) if self.pad_free else 0.0,
         }
@@ -2238,10 +2237,6 @@ class MainWindow(QMainWindow):
                 raw["z"] = PAD_SLOW["lift_up"] if slow else PAD_LIFT_UP
             else:
                 raw["z"] = -(PAD_SLOW["lift_down"] if slow else PAD_LIFT_DOWN)
-        if self.carrying:  # holding a part: gentler, mostly on the base
-            raw["x"] *= CARRY_ARM
-            raw["z"] *= CARRY_ARM
-            raw["b"] *= CARRY_BASE
         # At Home (upright): the first push of the left stick down goes to the safe pose instead
         if self.at_home and not busy:
             if raw["z"] < 0 and abs(st.ly) > abs(st.lx):
@@ -2315,10 +2310,8 @@ class MainWindow(QMainWindow):
         raw = {
             "b": 0.0 if "base" in use else gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
             "j5": 0.0 if "gripper" in use else
-            self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
+            self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self._j5_speed()),
         }
-        if self.carrying:
-            raw["b"] *= CARRY_BASE
         a_in = 1 - math.exp(-dt / PAD_SMOOTH)
         a_out = 1 - math.exp(-dt / PAD_BRAKE)
         v = self.pad_v
@@ -2538,12 +2531,11 @@ class MainWindow(QMainWindow):
             return [kx[i] * X + kz[i] * Z for i in range(3)]
 
         s = 1.0
-        carry = CARRY_ARM if self.carrying else 1.0  # holding a part: servos 10 % slower too
         for r, n in zip(rates(vx, vz), k.ARM):
             if abs(r) > 1e-9:
                 # also under the per-tick joint step of _pad_arm_step (PAD_JOINT_SPEED): asking more
                 # makes that step fail mid-move, the arm brakes to 0 and starts again (a jerk)
-                cap = min(SYNC_VEL * SERVO_LIMITS[n][0] * carry, SYNC_STEP * PAD_JOINT_SPEED * self.cal.gain(n))
+                cap = min(SYNC_VEL * SERVO_LIMITS[n][0], SYNC_STEP * PAD_JOINT_SPEED * self.cal.gain(n))
                 s = min(s, cap / abs(r))
         vx, vz = vx * s, vz * s
         # before the acceleration limit below, so braking for a limit is as smooth as any other change
@@ -2560,7 +2552,7 @@ class MainWindow(QMainWindow):
         r0, r1 = turned(*V), turned(vx, vz)
         f_lo, f_hi = 0.0, 1.0
         for i, n in enumerate(k.ARM):
-            acc = SERVO_LIMITS[n][1] * SYNC_ACC * carry * dt
+            acc = SERVO_LIMITS[n][1] * SYNC_ACC * dt
             old, d = (r0[i] if p is None else p[i]), r1[i] - r0[i]
             if abs(d) > 1e-9:
                 e1, e2 = (old - acc - r0[i]) / d, (old + acc - r0[i]) / d
@@ -2574,7 +2566,7 @@ class MainWindow(QMainWindow):
             r = turned(*V)
             sig_hi, sig_lo = 1.0, 0.0
             for i, n in enumerate(k.ARM):
-                acc = SERVO_LIMITS[n][1] * carry * dt
+                acc = SERVO_LIMITS[n][1] * dt
                 if abs(r[i]) > 1e-9:
                     a1, b1 = (p[i] - acc) / r[i], (p[i] + acc) / r[i]
                     sig_lo, sig_hi = max(sig_lo, min(a1, b1)), min(sig_hi, max(a1, b1))
@@ -2614,9 +2606,7 @@ class MainWindow(QMainWindow):
             if abs(v) < 1e-6:
                 continue
             u = 1.0 if v > 0 else -1.0
-            # the board decelerates 10 % slower while carrying: brake for that
-            acc = [SERVO_LIMITS[n][1] * SYNC_ACC * PAD_SOFT_ACC * (CARRY_ARM if self.carrying else 1.0)
-                   for n in k.ARM]
+            acc = [SERVO_LIMITS[n][1] * SYNC_ACC * PAD_SOFT_ACC for n in k.ARM]
             mm = min((acc[j] / abs(c) for j, c in enumerate(kk) if abs(c) > 1e-9), default=1e9)
             need = 1.5 * v * v / (2 * mm) + PAD_SOFT_MARGIN + abs(v) * 0.02  # look ahead (+1 tick)
 
@@ -2775,6 +2765,10 @@ class MainWindow(QMainWindow):
         d = ("right" in h) - ("left" in h) + ("rb" in h) - ("lb" in h)
         return max(-1, min(1, d))
 
+    def _j5_speed(self):
+        """deg/s of J5 from the pad without LT: slower while the suction is on."""
+        return self.s["pad"]["j5_speed"] * (CARRY_J5 if self.carrying else 1.0)
+
     def _pad_j5_step(self, want, dt):
         """D-pad left/right (or LB/RB) held: J5 turns at `want` deg/s (servo degrees), streamed like the wrist in RT mode.
         Its speed goes up and down in a straight line, always slower than the board can follow: so
@@ -2786,7 +2780,7 @@ class MainWindow(QMainWindow):
         if self.pad_j5 is None:
             self.pad_j5 = j.clamp(self.angle_of("gripper"))
             self.pad_j5_v = self.pad_j5_sent = 0.0
-        acc = SERVO_LIMITS["gripper"][1] * SYNC_ACC * (CARRY_ARM if self.carrying else 1.0)
+        acc = SERVO_LIMITS["gripper"][1] * SYNC_ACC
         step = acc * dt
         v = self.pad_j5_v + max(-step, min(step, want - self.pad_j5_v))
         room = (j.hi if v > 0 else j.lo) - self.pad_j5  # brake in time for the limit

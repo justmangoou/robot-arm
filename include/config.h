@@ -16,7 +16,7 @@
 //    base step scale              BFIX, BSCALE           yes
 //    base zero                    Z                      yes
 //    base angle (open loop)       remembered by itself   yes
-//    slower while carrying        section 5 below        no
+//    J5 slower while carrying     section 5 below        no
 //
 //  To go back to this file's values for a saved setting, set it again with its command.
 //  Lengths of the arm and the gripper (for the simulation and IK) are set in the PC app,
@@ -99,14 +99,13 @@ constexpr float kBaseMinDeg = -175.0f;
 constexpr float kBaseMaxDeg = 175.0f;
 
 // --------------------------------------------------------------------------------------------
-// 5. CARRYING: slower while the suction is on (U1), so a held part does not swing or drop
+// 5. CARRYING: only J5 turns slower while the suction is on (U1); base and arm keep full speed
 // --------------------------------------------------------------------------------------------
-//  Share of the normal speed (1.0 = no change). Acceleration is scaled the same way.
+//  Share of the normal speed (1.0 = no change). The acceleration stays, so a short tap still moves J5.
 //  Back to full speed as soon as the suction is off (U0).
-//  The PC app slows its gamepad and auto-run moves by the same amounts (CARRY_* in
+//  The PC app slows its J5 moves by the same amount (CARRY_J5 in
 //  tools/armapp/main_window.py): keep the two in step.
-constexpr float kCarryBaseSpeed = 0.5f;   // base: half speed
-constexpr float kCarryServoSpeed = 0.9f;  // shoulder, elbow, wrist: 10 % slower
+constexpr float kCarryJ5Speed = 0.5f;  // J5 (gripper rotation): half speed
 
 // --------------------------------------------------------------------------------------------
 // 6. MASTER ARM: 5 pots + suction switch, read by 2 x ADS1115 (docs/context/MACH_DIEN_NOI_CHAN.md)

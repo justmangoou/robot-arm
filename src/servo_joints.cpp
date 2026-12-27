@@ -9,7 +9,6 @@ static constexpr uint32_t kSaveIdleMs = 1000;
 static constexpr float kStreamTau = 0.10f;      // s: how closely a joint follows a JS stream
 static constexpr float kLeadFullVel = 1.5f;     // deg/s: from this speed the full deadband lead
 static constexpr uint32_t kStreamHoldMs = 80;   // a stream target older than this carries no speed
-static constexpr int kGripper = 3;              // S3 = J5
 static const char *const kSaveKey[NUM_SERVOS] = {"s0", "s1", "s2", "s3"};
 static const char kPosePrefix[] = {'h', 'r'};  // flash keys h0..h3, r0..r3
 static const char *const kPoseName[] = {"home", "reach"};
@@ -71,8 +70,8 @@ void ServoJoints::aim(int n, float deg, float maxVel, float accel) {
   const ServoConfig &cfg = kServoCfg[n];
   Joint &joint = joints_[n];
   joint.target = constrain(deg, minDeg_[n], maxDeg_[n]);
-  joint.maxVel = constrain(maxVel, 1.0f, cfg.speed * speedScale_);
-  joint.accel = constrain(accel, 5.0f, cfg.accel * speedScale_);
+  joint.maxVel = constrain(maxVel, 1.0f, cfg.speed * speedScale(n));
+  joint.accel = constrain(accel, 5.0f, cfg.accel);
   if (!joint.stream) {
     joint.holdLead = 0;  // last moved by a plain command: nothing to keep
   }
@@ -109,7 +108,7 @@ void ServoJoints::moveMany(const float deg[NUM_SERVOS], const bool has[NUM_SERVO
     }
     const ServoConfig &cfg = kServoCfg[i];
     dist[i] = fabsf(constrain(deg[i], minDeg_[i], maxDeg_[i]) - joints_[i].angle);
-    float t = moveTime(dist[i], cfg.speed * speedScale_, cfg.accel * speedScale_);
+    float t = moveTime(dist[i], cfg.speed * speedScale(i), cfg.accel);
     if (slowest < 0 || t > longest) {
       slowest = i;
       longest = t;
@@ -125,7 +124,7 @@ void ServoJoints::moveMany(const float deg[NUM_SERVOS], const bool has[NUM_SERVO
       continue;
     }
     float k = dist[slowest] > 0.01f ? dist[i] / dist[slowest] : 1.0f;
-    aim(i, deg[i], ref.speed * speedScale_ * k, ref.accel * speedScale_ * k);
+    aim(i, deg[i], ref.speed * speedScale(slowest) * k, ref.accel * k);
   }
 
   Serial.print("joints ->");
@@ -146,7 +145,7 @@ void ServoJoints::streamTo(const float deg[NUM_SERVOS], const bool has[NUM_SERVO
     bool atLimit = next != deg[i];
     aim(i, next, kServoCfg[i].speed, kServoCfg[i].accel);
     joint.stream = true;
-    float top = kServoCfg[i].speed * speedScale_;
+    float top = kServoCfg[i].speed * speedScale(i);
     joint.ffVel = atLimit ? 0.0f : constrain(vel[i], -top, top);
     joint.streamMs = millis();
   }
@@ -375,11 +374,10 @@ void ServoJoints::ramp(int n) {
 }
 
 void ServoJoints::setCarry(bool on) {
-  speedScale_ = on ? kCarryServoSpeed : 1.0f;
+  carry_ = on;
   for (int i = 0; i < NUM_SERVOS; i++) {
     Joint &joint = joints_[i];
-    joint.maxVel = fminf(joint.maxVel, kServoCfg[i].speed * speedScale_);
-    joint.accel = fminf(joint.accel, kServoCfg[i].accel * speedScale_);
+    joint.maxVel = fminf(joint.maxVel, kServoCfg[i].speed * speedScale(i));
   }
 }
 

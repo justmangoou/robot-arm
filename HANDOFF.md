@@ -158,9 +158,7 @@
    - Bỏ `CAL`/`E`/`CLEAR`/`FORGET`, thư viện AS5600, thư mục `examples/`, card Encoder trong app.
    - README viết lại; bảng chân cũ trong README trước đó bị sai.
 8. **Chậm khi đang hút** (`U1`):
-   - Firmware: đế ×0,5 (`kCarryBaseSpeed`), servo ×0,9 (`kCarryServoSpeed`).
-   - App: cùng hệ số (`CARRY_BASE`, `CARRY_ARM` trong `main_window.py`) cho tay cầm, Y/X, gắp-đặt.
-   - Giả lập: đế 40,5 → ~20 °/s, đầu hút 20,2 → 17,7 mm/s.
+   - Từ 27/12 (Vinh): **chỉ J5** ×0,5 tốc độ (`kCarryJ5Speed` trong `config.h`, `CARRY_J5` trong `main_window.py`); đế và tay chạy đủ tốc độ.
 9. **Tuan (`ec83e8d`):**
    - Settings chuyển vào repo.
    - Hàng nút J5 trong app; J5 bị ẩn khỏi slider và limits.
@@ -180,7 +178,7 @@
 
 ## 5. Việc còn mở và rủi ro
 
-- **Hệ số "chậm khi hút" bị lặp** ở 2 nơi (`config.h` và `main_window.py`). Đổi một bên phải đổi bên kia.
+- **Hệ số "J5 chậm khi hút" bị lặp** ở 2 nơi (`config.h` và `main_window.py`). Đổi một bên phải đổi bên kia.
 - **`settings.json`:** Tuấn chạy app cũng ghi vào file này. Nếu máy Tuấn sửa nó thì Tuấn đừng commit; `git checkout settings.json` trước khi pull.
 - **72° chính xác** chỉ đúng khi `BSCALE` = 1. Nếu ai đó đã chạy `BFIX`/`BSCALE`, kiểm tra bằng lệnh `BSCALE` (phải in 22.22 steps/deg).
 - **Đế open loop:** mất bước (kẹt, sụt 12 V) thì board không biết. Sửa bằng cách xoay về vạch 0 rồi `Z`.
@@ -363,6 +361,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+- 2026-12-27 — coder — Vinh: **bỏ hết phần chạy chậm khi bơm bật, chỉ J5 chậm hơn**; mọi phần khác chỉ chậm khi giữ LT. Firmware: bỏ `kCarryBaseSpeed`/`kCarryServoSpeed` và `BaseAxis::setCarry()`, thêm `kCarryJ5Speed = 0.5` (chỉ tốc độ, gia tốc giữ nguyên). App: `CARRY_J5 = 0.5` thay `CARRY_ARM`/`CARRY_BASE` (tay cầm, gắp-đặt, tay master); LT + J5 vẫn 10°/s. 51/51 test với board giả lập; **chưa thử trên tay thật**. Vinh đang tách nguồn bơm/van sang LM2596 riêng (con hiện có thiếu biến trở, phải đo OUT trước khi nối).
 - 2026-12-27 — coder — Vinh: **bỏ J5 xoay từng nhịp khi hút** (thử trên tay thật: bấm gần như không xoay nữa) → app về đúng bản trước (4684bdc): J5 60°/s cả khi hút, chạy tự động dùng lại `S3`. Có thể nhịp 3° quá nhỏ để thắng ma sát / ống hơi (chưa chứng minh). J5 yếu khi bơm bật: vẫn nghi sụt áp hoặc ống hơi, **chưa đo**
 - 2026-12-27 — coder — Vinh: bơm bật thì J5 đôi khi giật (Vinh nghi sụt áp nguồn chung 5,5 V, **chưa đo**) → **khi đang hút, J5 xoay từng nhịp 3° rồi nghỉ** (`J5_BEAT*`, `_pad_j5_step`), trung bình 12°/s; bấm 1 cái = đúng 3°, giữ LT = 1°. Ô "J5 khi đang hút" trong thẻ tay cầm chỉnh 3–14°/s (`pad.j5_carry_speed`). Chạy tự động lúc mang vật cũng xoay J5 theo nhịp và chờ xong mới hạ (`autopick.py`). Không hút: như cũ (60°/s). Chỉ đổi app, không cần nạp. Test giả lập đạt, chưa thử tay thật
 - 2026-12-27 — coder — Vinh: **D-pad ← / → giờ xoay J5** (giữ = xoay, thả = dừng; LB/RB vẫn xoay J5 như cũ; dùng được cả khi bật tay master). Home và Vị trí an toàn trước ở D-pad ←/→ chuyển thành **giữ LB + RB rồi bấm D-pad ← / →**. Khi đang xoay J5, D-pad ↑/↓ bị khóa tới khi thả hết D-pad (tránh chỉnh nhầm góc cổ tay). Chỉ đổi app; test giả lập đạt, chưa thử tay cầm thật

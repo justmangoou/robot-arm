@@ -35,12 +35,11 @@ NAMES = ["J1 đế", "J2 vai", "J3 khuỷu", "J4 cổ tay", "J5 xoay"]
 
 
 class MasterMode:
-    def __init__(self, win, params: dict, servo_limits: dict, carry_arm: float, carry_base: float):
+    def __init__(self, win, params: dict, servo_limits: dict, carry_j5: float):
         self.win = win
         self.p = params
         self.limits = servo_limits
-        self.carry_arm = carry_arm
-        self.carry_base = carry_base
+        self.carry_j5 = carry_j5
         self.pots = [SpikeTracker(BASE_HOLD_DEG if i == 0 else HOLD_DEG) for i in range(5)]
         self.ratio = BaseRatio()
         self.state = "off"
@@ -383,14 +382,14 @@ class MasterMode:
     def _caps(self):
         carry = self.win.carrying
         for n in self.servos:
-            self.vmax[n] = self.limits[n][0] * self.p["vel"] * (self.carry_arm if carry else 1.0)
+            self.vmax[n] = self.limits[n][0] * self.p["vel"] * (self.carry_j5 if carry and n == "gripper" else 1.0)
         if self.t_catch is not None:  # just after a stop: no sudden swing to where the master is now
             if self.now - self.t_catch > self.p["catch_s"]:
                 self.t_catch = None
             for n in self.servos:
                 self.vmax[n] = min(self.vmax[n], self.p["catch_up"])
         base = self.win.base_speed.value() if hasattr(self.win, "base_speed") else 60.0
-        self.vmax["base"] = base * self.p["base_vel"] * (self.carry_base if carry else 1.0)
+        self.vmax["base"] = base * self.p["base_vel"]
         if self.base_catch_up:  # the rest of the arm kept moving meanwhile: no sudden swing
             self.vmax["base"] = min(self.vmax["base"], self.p["base_catch_up"])
             if self.base_hold is None and "base" in self.target and abs(self.target["base"] - self.c["base"]) < 1.0:
