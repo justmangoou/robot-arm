@@ -2523,7 +2523,7 @@ class MainWindow(QMainWindow):
         f = 1.0
         for i, n in enumerate(k.ARM):
             d = abs(r1[i] - r0[i])
-            acc = SERVO_LIMITS[n][1] * SYNC_ACC * dt
+            acc = SERVO_LIMITS[n][1] * SYNC_ACC * carry * dt
             if d > acc:
                 f = min(f, acc / d)
         V = (V[0] + (vx - V[0]) * f, V[1] + (vz - V[1]) * f)
@@ -2534,7 +2534,7 @@ class MainWindow(QMainWindow):
             r = rates(*V)
             sig_hi, sig_lo = 1.0, 0.0
             for i, n in enumerate(k.ARM):
-                acc = SERVO_LIMITS[n][1] * dt
+                acc = SERVO_LIMITS[n][1] * carry * dt
                 if abs(r[i]) > 1e-9:
                     a1, b1 = (p[i] - acc) / r[i], (p[i] + acc) / r[i]
                     sig_lo, sig_hi = max(sig_lo, min(a1, b1)), min(sig_hi, max(a1, b1))
