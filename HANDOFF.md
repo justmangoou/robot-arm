@@ -363,6 +363,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+- 2026-12-27 — coder — Bảng hiệu chỉnh góc: bấm vào ô là gõ ngay (Enter sang ô kế), gõ **đúng số iPhone hiện**, app tự đổi dấu (`PHONE` trong `calib_meas.py`): ①③ máy đứng, nghiêng phải = +; ② máy nằm, đầu camera bên phải, đầu chúc xuống = + (ngược dấu `fore` lưu trong `calib_rows`)
 - 2026-12-27 — coder — Vinh: lái tay cầm bị giật từ sau đợt chỉnh bằng camera, thay servo vẫn giật → **gỡ hết phần đó**: 4 file firmware (`config.h`, `servo_joints.*`, `console.cpp`) về đúng `aad786d` (bỏ dither, lệnh `TUNE`, và 2 thứ đi kèm: bỏ bù xung khi DỪNG, chặn phần bù ở `LIM`); board `DB` = 0,40 0,65 0,30 0,25; `pad.wrist_lag_ms` = 90. **Đã nạp, đọc lại đúng; chưa chạy thử trên tay thật.** Các dòng 25/12 bên dưới về `kDitherDeg` / `DB` 1,2 không còn hiệu lực. `tools/shake_cam.py` giữ lại (chỉ xem)
 - 2026-12-27 — coder — Vinh: hình đo ① luôn vẽ điện thoại ở cạnh ngoài (bên trái) tay trên, vì bên trong không đo được
 - 2026-12-27 — coder — Nút **"Hiệu chỉnh góc"** ở đầu app: mở thẻ và kéo trang tới đó; thêm tham số `--open calib`

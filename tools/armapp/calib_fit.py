@@ -164,7 +164,7 @@ def fit(cal, rows) -> Result:
     names = {"up": "①", "fore": "②", "tool": "③"}
     for r in arm + [t for t in tool if t not in arm]:
         e = expected(new, r["servo"])
-        bad = [f"{names[c]} {r[c] - e[c]:+.1f}°" for c in names if r.get(c) is not None and abs(r[c] - e[c]) > OUTLIER]
+        bad = [f"{names[c]} {abs(r[c] - e[c]):.1f}°" for c in names if r.get(c) is not None and abs(r[c] - e[c]) > OUTLIER]
         if bad:
             res.redo[r["name"]] = "lệch khỏi các dòng khác: " + ", ".join(bad)
     res.upright, res.scale = up, scale

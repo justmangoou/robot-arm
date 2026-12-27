@@ -12,8 +12,9 @@ import math
 import time
 
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtWidgets import (QAbstractItemView, QDoubleSpinBox, QHBoxLayout, QHeaderView, QTableWidget,
+from PySide6.QtCore import QPointF, QRectF, QRegularExpression, Qt, QTimer, Signal
+from PySide6.QtGui import QRegularExpressionValidator
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLineEdit, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import calib_fit as fitm
@@ -32,7 +33,53 @@ FAR_OFF = 20.0      # deg between typed and expected: ask, it is mostly a wrong 
 STILL = 0.35        # deg: the arm counts as still at the row's pose within this
 FIELDS = ("up", "fore", "tool", "h")
 NAMES = {"up": "① Tay trên", "fore": "② Cẳng tay", "tool": "③ Thân đầu hút", "h": "④ Cao đầu hút"}
-UNSET = -999.0
+# The user types exactly what the iPhone shows (standing so that the suction head is on the right, as in
+# the picture). Phone upright (1, 3): leaning right = +. Phone lying with its top end to the right (2):
+# top end down = +, which is the opposite of "fore" (+ = wrist end higher) in calib_fit.py.
+PHONE = {"up": 1.0, "fore": -1.0, "tool": 1.0, "h": 1.0}
+
+
+class NumBox(QLineEdit):
+    """A box to type one number into: click, type, Enter. Empty = not measured. Takes "," and "."."""
+
+    typed = Signal()
+    entered = Signal()
+    focused = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setPlaceholderText("chưa đo")
+        self.setValidator(QRegularExpressionValidator(QRegularExpression(r"[-+−–]?\d{0,3}([.,]\d{0,2})?"), self))
+        self.setFixedWidth(110)
+        self.textEdited.connect(lambda _t: self.typed.emit())
+        self._fresh = False
+
+    def value(self):
+        try:
+            return float(self.text().replace(",", ".").replace("\u2212", "-").replace("\u2013", "-"))
+        except ValueError:
+            return None
+
+    def setValue(self, v):
+        self.setText("" if v is None else f"{v + 0.0:.1f}".replace("-0.0", "0.0"))
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        self._fresh = True
+        self.selectAll()
+        self.focused.emit()
+
+    def mouseReleaseEvent(self, e):
+        super().mouseReleaseEvent(e)
+        if self._fresh:  # first click into the box: whole number selected, typing replaces it
+            self.selectAll()
+        self._fresh = False
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter):  # also when the box is empty (validator would block it)
+            self.entered.emit()
+            return
+        super().keyPressEvent(e)
 
 
 def arm_poses(ranges, z_lo, z_hi, bend=1):
@@ -123,6 +170,9 @@ class Figure(BoxView):
             p.setBrush(qc("accent", 0.85 if on else 0.18))
             p.setPen(_pen(qc("accent"), 2 if on else 1))
             p.drawRoundedRect(QRectF(-31, -8, 62, 16), 4, 4)
+            p.setBrush(qc("text"))  # the camera end of the phone
+            p.setPen(Qt.NoPen)
+            p.drawEllipse(QPointF(-24 if key == "tool" else 24, 0), 3.4, 3.4)
             p.restore()
             text(c + n * 20 + QPointF(-8, 5), num, "accent" if on else "muted", 19 if on else 15, on)
             if on:
@@ -148,11 +198,11 @@ class Figure(BoxView):
         p.drawLine(QPointF(x - 7, P[3].y()), QPointF(x + 7, P[3].y()))
         text(QPointF(x + 9, (365 + P[3].y()) / 2 + 5), "④", "warn" if on else "muted", 19 if on else 15, on)
         text(QPointF(10, 20), self.title, "text", 14.5, True)
-        text(QPointF(10, 40), {"up": "① Áp cạnh dài điện thoại vào cạnh NGOÀI (bên trái) của tay trên, dọc J2 → J3",
-                               "fore": "② Áp cạnh dài điện thoại dọc theo cẳng tay (tâm J3 → tâm J4)",
-                               "tool": "③ Áp cạnh dài điện thoại vào thân đầu hút",
+        text(QPointF(10, 40), {"up": "① Điện thoại ĐỨNG, camera ở trên, áp cạnh NGOÀI (bên trái) tay trên",
+                               "fore": "② Điện thoại NẰM trên cẳng tay, đầu camera bên PHẢI, nút nguồn ở dưới",
+                               "tool": "③ Điện thoại ĐỨNG, camera ở trên, áp vào thân đầu hút (như ①)",
                                "h": "④ Thước dựng đứng: mặt bàn đặt đế → mặt dưới giác hút"}[self.active], "muted", 13)
-        text(QPointF(10, 392), "đỏ: góc phải đọc · xanh lá đứt: số bạn vừa gõ", "muted", 12)
+        text(QPointF(10, 392), "chấm trên điện thoại: đầu có camera · đỏ: góc phải đọc · xanh lá đứt: số bạn vừa gõ", "muted", 12)
         p.end()
 
 
@@ -186,7 +236,11 @@ class CalibMeasure:
         lay.addWidget(label(
             "Servo KHÔNG báo góc về: mọi số góc trong app, kể cả J4, là góc app RA LỆNH. Muốn biết góc thật phải đo. "
             "Vừa thay servo hoặc tháo khâu: làm mục \"Thay servo cổ tay\" bước ①② trước, rồi mới đo ở đây. "
-            "Không mang vật khi đo. Đặt điện thoại lên cạnh bàn phẳng để chỉnh 0 trước khi bắt đầu.", "note", wrap=True))
+            "Không mang vật khi đo.", "note", wrap=True))
+        how = label("Đứng sao cho đầu hút ở bên PHẢI, như hình. Bấm vào ô, gõ ĐÚNG số iPhone hiện, kể cả dấu trừ, rồi Enter "
+                    "để sang ô kế. App tự đổi dấu.", wrap=True)
+        how.setStyleSheet("font-weight:600")
+        lay.addWidget(how)
         body = QWidget()
         row = QHBoxLayout(body)
         row.setContentsMargins(0, 0, 0, 0)
@@ -209,20 +263,14 @@ class CalibMeasure:
         right.addWidget(hrow(self.go_btn, stop))
         self.spin, self.hint = {}, {}
         for key in FIELDS:
-            s = QDoubleSpinBox()
-            s.setRange(UNSET, 400.0)
-            s.setDecimals(1)
-            s.setSingleStep(0.5 if key != "h" else 1.0)
-            s.setSuffix(" mm" if key == "h" else "°")
-            s.setSpecialValueText("chưa đo")
-            s.setValue(UNSET)
-            s.setMinimumWidth(110)
-            s.valueChanged.connect(lambda _v, kk=key: self._typing(kk))
-            s.lineEdit().selectionChanged.connect(lambda kk=key: self._focus(kk))
+            s = NumBox()
+            s.typed.connect(lambda kk=key: self._focus(kk))
+            s.focused.connect(lambda kk=key: self._focus(kk))
+            s.entered.connect(lambda kk=key: self._enter(kk))
             h = label("", "note", wrap=True)
             nm = button(NAMES[key], tip="Bấm để xem trên hình")
             nm.setMinimumWidth(130)
-            nm.clicked.connect(lambda _=False, kk=key: self._focus(kk))
+            nm.clicked.connect(lambda _=False, kk=key: (self.spin[kk].setFocus(), self._focus(kk)))
             self.spin[key], self.hint[key] = s, h
             line = QWidget()
             ll = QHBoxLayout(line)
@@ -245,8 +293,8 @@ class CalibMeasure:
         right.addStretch(1)
 
         self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["Tư thế", "Lệnh servo vai / khuỷu / J4", "① đo (tính)", "② đo (tính)",
-                                              "③ đo (tính)", "④ đo (tính)", "Ghi chú"])
+        self.table.setHorizontalHeaderLabels(["Tư thế", "Lệnh servo vai / khuỷu / J4", "① iPhone (tính)", "② iPhone (tính)",
+                                              "③ iPhone (tính)", "④ đo (tính)", "Ghi chú"])
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -329,7 +377,8 @@ class CalibMeasure:
             cells = [f"{'✔ ' if self._done(n) else ''}{n} ({desc})", " / ".join(f"{v:.1f}" for v in servo)]
             for key in FIELDS:
                 v = r.get(key) if r else None
-                cells.append(("–" if v is None else f"{v:.1f}") + f"  ({e[key]:.1f})")
+                g = PHONE[key]
+                cells.append(("–" if v is None else f"{v * g + 0.0:.1f}") + f"  ({e[key] * g + 0.0:.1f})")
             cells.append("ĐO LẠI: " + redo[n] if n in redo else (r or {}).get("time", ""))
             for c, t in enumerate(cells):
                 it = QTableWidgetItem(t)
@@ -364,11 +413,9 @@ class CalibMeasure:
         self.head.setText(f"Tư thế {name}: {(r or p).get('desc', '')} · đã đo {done}/{len(self.order)}")
         self.table.selectRow(self.order.index(name))
         for key, s in self.spin.items():
-            s.blockSignals(True)
             v = r.get(key) if r else None
-            s.setValue(UNSET if v is None else v)
+            s.setValue(None if v is None else v * PHONE[key])
             s.setEnabled(kind == "arm" or key == "tool")
-            s.blockSignals(False)
             self.hint[key].setText(self._say(key, self.exp[key]) if kind == "arm" or key == "tool" else "không cần đo ở dòng này")
         self.fig.q = self.w.cal.tilts(servo)
         self.fig.title = f"Tư thế {name}"
@@ -378,22 +425,23 @@ class CalibMeasure:
     def _say(key, v):
         if key == "h":
             return f"app tính {v:.0f} mm (không bắt buộc, dùng để kiểm tra)"
-        a = {"up": ("nghiêng về TRƯỚC", "ngả ra SAU"), "fore": ("đầu cổ tay CAO hơn khuỷu", "đầu cổ tay THẤP hơn khuỷu"),
-             "tool": ("đầu dưới lệch VÀO gần đế", "đầu dưới lệch RA xa đế")}[key]
-        return f"app tính {v:+.1f}°. Dấu +: {a[0]}; dấu −: {a[1]}"
+        v = v * PHONE[key]
+        side = {"up": ("nghiêng phải", "nghiêng trái"), "fore": ("đầu máy chúc xuống", "đầu máy ngóc lên"),
+                "tool": ("nghiêng phải", "nghiêng trái")}[key]
+        return f"iPhone sẽ hiện khoảng {round(v) or 0:+d}°" + (f" ({side[v < 0]})" if abs(v) >= 1 else " (gần thẳng)")
 
     def _focus(self, key):
         self.fig.active = key
-        self.fig.meas = {kk: s.value() for kk, s in self.spin.items() if s.value() > UNSET + 0.01}
+        self.fig.meas = {kk: s.value() * PHONE[kk] for kk, s in self.spin.items() if s.value() is not None}
         self.fig.update()
 
-    def _typing(self, key):
-        s = self.spin[key]
-        if s.value() < -180.0 and s.value() > UNSET + 0.01:  # stepping up from "chưa đo": start at the expected value
-            s.blockSignals(True)
-            s.setValue(round(self.exp[key], 1))
-            s.blockSignals(False)
-        self._focus(key)
+    def _enter(self, key):
+        """Enter: on to the next box; after the last one the row is saved (the arm does not move)."""
+        rest = [kk for kk in FIELDS[FIELDS.index(key) + 1:] if self.spin[kk].isEnabled()]
+        if rest:
+            self.spin[rest[0]].setFocus()
+        elif self.save_row():
+            self.msg.setText(f"Đã lưu tư thế {self.cur}. Bấm \"Lưu và ĐI TIẾP\" để tay sang tư thế sau.")
 
     def step(self, d):
         if self.cur in self.order:
@@ -407,7 +455,8 @@ class CalibMeasure:
         name = self.cur
         if name is None:
             return False
-        vals = {kk: round(s.value(), 1) if s.value() > UNSET + 0.01 else None for kk, s in self.spin.items()}
+        # stored in the convention of calib_fit.py, not the phone's
+        vals = {kk: None if s.value() is None else round(s.value() * PHONE[kk], 1) for kk, s in self.spin.items()}
         old, p = self._row(name), self._planned(name)
         if all(v is None for v in vals.values()):
             self.msg.setText("Chưa gõ số đo nào cho dòng này.")
@@ -426,10 +475,11 @@ class CalibMeasure:
             self.msg.setText("Bấm \"Đưa tay tới tư thế này\" trước, rồi mới đo.")
             return False
         e = fitm.expected(self.w.cal, servo)
-        odd = [f"{NAMES[kk]}: gõ {vals[kk]:+.1f}°, app tính {e[kk]:+.1f}°" for kk in ("up", "fore", "tool")
+        odd = [f"{NAMES[kk]}: gõ {vals[kk] * PHONE[kk]:+.1f}°, app tính khoảng {e[kk] * PHONE[kk]:+.1f}°" for kk in ("up", "fore", "tool")
                if vals[kk] is not None and abs(vals[kk] - e[kk]) > FAR_OFF]
-        if odd and not self.w.confirm("Số đo khác xa app tính, thường là gõ sai dấu + / −:\n• " + "\n• ".join(odd)
-                                      + "\n\nVẫn lưu?"):
+        if odd and not self.w.confirm("Số đo khác xa app tính:\n• " + "\n• ".join(odd) + "\n\nThường do gõ thiếu dấu trừ, cầm "
+                                      "ngược đầu điện thoại, hoặc điện thoại đổi mốc 0 khi nghiêng nhiều (số lệch đúng 90°)."
+                                      "\n\nVẫn lưu?"):
             return False
         src = old or p
         row = {"name": name, "desc": src.get("desc", ""), "kind": src["kind"], "servo": [round(v, 2) for v in servo],
@@ -546,6 +596,8 @@ class CalibMeasure:
                 w.stop_lift()
                 self.active, self.going = {"name": name, "servo": servo}, None
                 self.msg.setText(f"Đã tới tư thế {name}. Chờ tay đứng yên 2 giây, đo theo hình rồi gõ số.")
+                if self.cur == name:  # ready to type at once
+                    self.spin["up" if self.spin["up"].isEnabled() else "tool"].setFocus()
 
         self.msg.setText(f"Đang đi tới tư thế {name}…")
         w.side.target = None
