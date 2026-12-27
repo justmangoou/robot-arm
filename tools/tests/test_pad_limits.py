@@ -1,0 +1,161 @@
+"""The pad on the whole app, against a board that runs the firmware's own ramp, on a pretend clock:
+into every limit and back, with suction off and on. The board must keep up with what the app sends
+(27/12: the elbow hit the reach limit at full speed and pulled the arm back towards the base), and
+after a stop the app must start again from the pose it really sent (the wrist swung at every start)."""
+import copy
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from PySide6.QtCore import QObject, QTimer, Signal  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from armapp import gamepad as gp, kinematics as k, main_window as m, settings as cfg  # noqa: E402
+
+LIM = [(45.6, 180), (7, 180), (21.5, 90), (0, 180)]
+NAMES = ("shoulder", "elbow", "wrist", "gripper")
+
+
+class Board(QObject):
+    line = Signal(str)
+    port = Signal(str, str)
+
+    def __init__(self, name=None):
+        super().__init__()
+        self.cmds = []
+
+    def send(self, q):
+        self.cmds.append(q)
+        return True
+
+    def close(self):
+        pass
+
+
+class Ramp:
+    """ServoJoints::ramp(), streaming branch (src/servo_joints.cpp)."""
+
+    def __init__(self, pose, carry):
+        self.p, self.t = list(pose), list(pose)
+        self.v, self.ff, self.age = [0.0] * 3, [0.0] * 3, 9
+        lim = [m.SERVO_LIMITS[n] for n in k.ARM]
+        self.top, self.acc = [a * carry for a, _ in lim], [b * carry for _, b in lim]
+
+    def tick(self, cmds):
+        self.age += 1
+        for c in cmds:
+            if c.startswith("JS"):
+                self.age = 0
+                for i, x in enumerate(c.split()[1:4]):
+                    if x != "*":
+                        d, _, v = x.partition(":")
+                        self.t[i] = float(d)
+                        self.ff[i] = max(-self.top[i], min(self.top[i], float(v or 0)))
+        for i in range(3):
+            ff = self.ff[i] if self.age <= 4 else 0.0
+            d = self.t[i] - self.p[i]
+            want = max(-self.top[i], min(self.top[i], ff + d / 0.1))
+            dv = self.acc[i] * 0.02
+            self.v[i] += max(-dv, min(dv, want - self.v[i]))
+            n = self.p[i] + self.v[i] * 0.02
+            if ff == 0 and (n - self.t[i]) * d > 0:
+                n, self.v[i] = self.t[i], 0.0
+            self.p[i] = n
+
+
+class PadLimits(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        store = copy.deepcopy(cfg.DEFAULTS)
+        store["upright"].update(shoulder=134.2, elbow=41.2, wrist=55.1)  # the real arm, 27/12
+        cls.patches = [mock.patch.object(cfg, "load", lambda: copy.deepcopy(store)),
+                       mock.patch.object(cfg, "save", lambda d: None), mock.patch.object(m, "Link", Board)]
+        for p in cls.patches:
+            p.start()
+        cls.w = w = m.MainWindow("COM_TEST")
+        for t in w.findChildren(QTimer):
+            t.stop()
+        w.link.port.emit("COM_TEST", "")
+        for i, n in enumerate(NAMES):
+            w.link.line.emit(f"  S{i} <deg>   {n} {LIM[i][0]} to {LIM[i][1]}")
+        cls.app.processEvents()
+        w.pad_on.setChecked(True)
+        cls.now = 1000.0
+        cls.state = gp.PadState(True)
+        w.pad_source = lambda: cls.state
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in cls.patches:
+            p.stop()
+
+    def place(self, x, z, carry):
+        w = self.w
+        w.pad_arm = None
+        for i, n in enumerate(NAMES):
+            w.link.line.emit(f"S{i} {n} 90.0  (GPIO{i}, {LIM[i][0]} to {LIM[i][1]})")
+        r = list(w.ranges())
+        r[1] = (max(r[1][0], m.MIN_BEND), r[1][1])
+        q = k.ik_exact((x, z), 180, 1, r)
+        if q is None:
+            return None
+        s = w.cal.servos(q)
+        for i, n in enumerate(k.ARM):
+            w.link.line.emit(f"S{i} {n} {s[i]:.2f}  (GPIO{i}, {LIM[i][0]} to {LIM[i][1]})")
+        w.carrying = carry
+        return w.cal.servos(w.pose())
+
+    def drive(self, start, moves, carry):
+        """Yields (board, new commands) every 20 ms tick."""
+        cls, w = type(self), self.w
+        fw = Ramp(start, m.CARRY_ARM if carry else 1.0)
+        with mock.patch.object(m.time, "monotonic", lambda: cls.now):
+            w.pad_t = cls.now
+            for sec, stick in moves:
+                cls.state = gp.PadState(True, **stick)
+                for _ in range(round(sec / 0.02)):
+                    cls.now += 0.02
+                    n = len(w.link.cmds)
+                    w._pad_tick()
+                    new = w.link.cmds[n:]
+                    fw.tick(new)
+                    yield fw, new
+
+    def test_board_keeps_up_at_every_limit(self):
+        up, down, out, back = dict(ly=1.0), dict(ly=-1.0), dict(lx=1.0), dict(lx=-1.0)
+        cases = 0
+        for carry in (False, True):
+            for x, z in ((100, 100), (165, 60), (190, 80), (190, 110)):
+                for there, home in ((up, down), (down, up), (out, back), (back, out)):
+                    start = self.place(x, z, carry)
+                    if start is None:
+                        continue
+                    cases += 1
+                    worst = 0.0
+                    for fw, _ in self.drive(start, ((1.6, there), (0.5, {}), (0.8, home), (0.5, {})), carry):
+                        worst = max(worst, *(abs(a - b) for a, b in zip(fw.t, fw.p)))
+                    self.assertLess(worst, 2.0, f"carry={carry} from ({x}, {z}) push {there}: {worst:.1f} deg behind")
+        self.assertGreaterEqual(cases, 20)
+
+    def test_starts_again_from_the_pose_it_stopped_at(self):
+        start = self.place(165, 90, True)
+        self.assertIsNotNone(start)
+        for fw, _ in self.drive(start, ((0.6, dict(ly=-1.0)), (0.6, {})), True):
+            pass
+        stopped = list(fw.t)
+        self.assertLess(max(abs(a - b) for a, b in zip(self.w.cal.servos(self.w.pose()), stopped)), 0.02)
+        for _, new in self.drive(stopped, ((0.06, dict(ly=1.0)),), True):
+            for c in new:
+                if c.startswith("JS"):
+                    wrist = float(c.split()[3].split(":")[0])
+                    self.assertLess(abs(wrist - stopped[2]), 0.3)
+
+
+if __name__ == "__main__":
+    unittest.main()

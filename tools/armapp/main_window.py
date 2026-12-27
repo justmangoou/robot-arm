@@ -2443,7 +2443,10 @@ class MainWindow(QMainWindow):
             if ok:
                 a["held"] = False
                 qs = self._pad_wrist_delay(a, q)  # before a["q"] moves on: the history starts there
-                a["qd"] = [(q[i] - a["q"][i]) / dt * self.cal.gain(n) for i, n in enumerate(k.ARM)] if dt > 0 else None
+                if phi != a["phi"]:  # turning the tool straight too: only the line's own share counts
+                    a["qd"] = a.get("ql")
+                else:
+                    a["qd"] = [(q[i] - a["q"][i]) / dt * self.cal.gain(n) for i, n in enumerate(k.ARM)] if dt > 0 else None
                 a["q"], a["x"], a["z"], a["phi"] = q, gx, gz, phi  # the ideal line, so errors never add up
                 vel = self._servo_vel(a.get("sent", a["q"]), qs, dt)
                 a["sent"] = qs
@@ -2534,20 +2537,31 @@ class MainWindow(QMainWindow):
                 s = min(s, cap / abs(r))
         vx, vz = vx * s, vz * s
         # before the acceleration limit below, so braking for a limit is as smooth as any other change
-        vx, vz = self._pad_soft_limit(a, (vx, vz), kx, kz)
-        r0, r1 = rates(*V), rates(vx, vz)
-        f = 1.0
+        vx, vz = self._pad_soft_limit(a, (vx, vz), kx, kz, dt)
+
+        def turned(X, Z):  # deg/s the joints really turn this tick (deg per mm changes within it)
+            qn = k.ik_exact((x0 + X * dt, z0 + Z * dt), phi, bend) if dt > 0 else None
+            return rates(X, Z) if qn is None else [(b - c) / dt * g for b, c, g in zip(qn, q, gain)]
+
+        # Compared with the joint speeds really sent last tick, not with last tick's mm/s at today's
+        # deg per mm: towards the stretched arm deg per mm grows so fast that the elbow kept speeding
+        # up while the tip was "braking", hit the limit at full speed and pulled the arm back in.
+        p = a.get("qd")
+        r0, r1 = turned(*V), turned(vx, vz)
+        f_lo, f_hi = 0.0, 1.0
         for i, n in enumerate(k.ARM):
-            d = abs(r1[i] - r0[i])
             acc = SERVO_LIMITS[n][1] * SYNC_ACC * carry * dt
-            if d > acc:
-                f = min(f, acc / d)
+            old, d = (r0[i] if p is None else p[i]), r1[i] - r0[i]
+            if abs(d) > 1e-9:
+                e1, e2 = (old - acc - r0[i]) / d, (old + acc - r0[i]) / d
+                f_lo, f_hi = max(f_lo, min(e1, e2)), min(f_hi, max(e1, e2))
+        # no value suits every joint: braking wins over holding the speed
+        f = max(0.0, f_hi) if f_lo <= f_hi else min(1.0, f_lo)
         V = (V[0] + (vx - V[0]) * f, V[1] + (vz - V[1]) * f)
         # The joint rates per mm change along the path (more so near a folded arm), so also check
         # against the speeds actually sent last tick and scale down until every joint can follow.
-        p = a.get("qd")
         if p is not None:
-            r = rates(*V)
+            r = turned(*V)
             sig_hi, sig_lo = 1.0, 0.0
             for i, n in enumerate(k.ARM):
                 acc = SERVO_LIMITS[n][1] * carry * dt
@@ -2562,13 +2576,16 @@ class MainWindow(QMainWindow):
         if vx == 0 and vz == 0 and abs(V[0]) < 0.3 and abs(V[1]) < 0.3:
             V = (0.0, 0.0)
         a["V"] = V
+        a["ql"] = turned(*V)
         return V
 
-    def _pad_soft_limit(self, a, V, kx, kz):
+    def _pad_soft_limit(self, a, V, kx, kz, dt):
         """Brake before a limit instead of hitting it: for x and z separately, find how far the tip
         can still go that way (reach, joint ranges, J3 bend, height band) and cap the asked speed so
-        the joints can stop in that distance (v <= sqrt(2 a d)). A diagonal push still slides along
-        a limit: only the blocked axis slows down. V = the asked (x, z) speed."""
+        the joints can stop in that distance. The distance is counted in degrees of each joint
+        (rate <= sqrt(2 a left)), not in mm: near the stretched arm 1 mm takes more and more degrees,
+        so a brake planned in mm reached the limit with the elbow still turning fast. A diagonal push
+        still slides along a limit: only the blocked axis slows down. V = the asked (x, z) speed."""
         phi = a["phi"]
         bend = 1 if a["q"][1] >= 0 else -1
         r = list(self.ranges())
@@ -2587,9 +2604,11 @@ class MainWindow(QMainWindow):
             if abs(v) < 1e-6:
                 continue
             u = 1.0 if v > 0 else -1.0
-            acc = min((SERVO_LIMITS[n][1] * SYNC_ACC * PAD_SOFT_ACC / abs(kk[j])) for j, n in enumerate(k.ARM)
-                      if abs(kk[j]) > 1e-9) if any(abs(c) > 1e-9 for c in kk) else 1e9
-            need = v * v / (2 * acc) + PAD_SOFT_MARGIN + abs(v) * 0.02  # braking distance (+1 tick)
+            # the board decelerates 10 % slower while carrying: brake for that
+            acc = [SERVO_LIMITS[n][1] * SYNC_ACC * PAD_SOFT_ACC * (CARRY_ARM if self.carrying else 1.0)
+                   for n in k.ARM]
+            mm = min((acc[j] / abs(c) for j, c in enumerate(kk) if abs(c) > 1e-9), default=1e9)
+            need = 1.5 * v * v / (2 * mm) + PAD_SOFT_MARGIN + abs(v) * 0.02  # look ahead (+1 tick)
 
             def at(d):
                 return (x0 + u * d, z0) if i == 0 else (x0, z0 + u * d)
@@ -2604,7 +2623,30 @@ class MainWindow(QMainWindow):
                 else:
                     d_hi = m
             room = max(0.0, d_lo - PAD_SOFT_MARGIN)
-            out[i] = u * min(abs(v), math.sqrt(2 * acc * room))
+            # degrees each joint still turns on the way there (in pieces: a joint may turn back)
+            path = [k.ik_exact(at(room * m / 4), phi, bend, r) for m in range(5)]
+            if any(q is None for q in path):
+                out[i] = 0.0
+                continue
+            # Most degrees each joint may turn in this tick and still stop in what is left after it
+            most = []
+            for j, n in enumerate(k.ARM):
+                left = sum(abs(q1[j] - q0[j]) for q0, q1 in zip(path, path[1:])) * self.cal.gain(n)
+                ad = acc[j] * dt
+                most.append((math.sqrt(ad * ad + 2 * acc[j] * left) - ad) * dt / self.cal.gain(n))
+
+            def fits(c):
+                q = k.ik_exact(at(min(room, c * dt)), phi, bend, r)
+                return q is not None and all(abs(q[j] - path[0][j]) <= most[j] + 1e-9 for j in range(3))
+
+            cap = min(abs(v), room / dt) if dt > 0 else abs(v)
+            if not fits(cap):  # the degrees really turned in the tick, not the rate at its start
+                c_lo, c_hi = 0.0, cap
+                for _ in range(10):
+                    m = (c_lo + c_hi) / 2
+                    c_lo, c_hi = (m, c_hi) if fits(m) else (c_lo, m)
+                cap = c_lo
+            out[i] = u * cap
         return tuple(out)
 
     def _pad_unbend(self, a, steps, phi, lo):
@@ -2658,10 +2700,21 @@ class MainWindow(QMainWindow):
         if a.get("held"):
             return
         a["held"] = True
-        self.arm_pending = {n: round(v, 2) for n, v in zip(k.ARM, self.cal.servos(a["q"]))}
+        self._pad_send_final(a["q"])
+        a["sent"] = a["q"]  # the wrist is there now too: the next push starts its delay afresh
+        a.pop("whist", None)
+
+    def _pad_send_final(self, q):
+        """Stop at pose q (speed 0). The angles on screen follow too: they still hold the delayed
+        wrist (_pad_wrist_delay), and the next push would start from that wrong pose, see a tool that
+        leans and swing the wrist to "straighten" it (a jerk at every start)."""
+        self.arm_pending = {n: round(v, 2) for n, v in zip(k.ARM, self.cal.servos(q))}
+        for n, d in self.arm_pending.items():
+            self.show_preview(self.joints[n], d, redraw=False)
         self.arm_vel = dict.fromkeys(k.ARM, 0.0)
         self.arm_stream = True
         self.flush_arm()
+        self.draw()
 
     def _servo_vel(self, q0, q1, dt):
         """Servo speeds (deg/s) for a move from tilts q0 to q1 in dt seconds."""
@@ -2676,11 +2729,7 @@ class MainWindow(QMainWindow):
         for n in k.ARM:
             self.joints[n].dragging = False
         if self.pad_arm is not None and self.connected:
-            q = self.pad_arm["q"]
-            self.arm_pending = {n: round(v, 2) for n, v in zip(k.ARM, self.cal.servos(q))}
-            self.arm_vel = dict.fromkeys(k.ARM, 0.0)
-            self.arm_stream = True
-            self.flush_arm()
+            self._pad_send_final(self.pad_arm["q"])
         self.pad_arm = None
 
     def _pad_base_step(self, vb, dt):

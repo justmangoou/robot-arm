@@ -69,6 +69,21 @@ class FitTest(unittest.TestCase):
                 self.assertLess(max(abs(k.tool_dir(q) - 180) for q in real), 2.5)
             before = max(x) - min(x)
 
+    def test_noise_does_not_bend_the_wrist(self):
+        for seed in range(8):
+            r = f.fit(OLD, rows(noise=1.0, seed=seed))
+            self.assertIn(len(r.wrist), (0, 2))
+            self.assertLess(r.after["tool"], 1.6)
+
+    def test_real_slope_is_kept(self):
+        data = rows()
+        for r in data:
+            if r["kind"] == "arm":
+                r["tool"] += 0.15 * (f.real_tilts(r)[0] + f.real_tilts(r)[1] - 90)
+        r = f.fit(OLD, data)
+        self.assertEqual(len(r.wrist), 2)
+        self.assertLess(r.after["tool"], 0.5)
+
     def test_too_little_data(self):
         self.assertFalse(f.fit(OLD, rows()[:3]).ok)
         no_tool = [{**r, "tool": None} for r in rows()]

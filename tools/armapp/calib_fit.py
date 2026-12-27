@@ -10,8 +10,9 @@ sent (shoulder, elbow, wrist) and what was measured on the standing arm:
 kind: "arm" = normal pose; "j4" = same arm pose, only the wrist turned, reached from the small-angle
 side; "j4back" = the same angle reached from the other side (difference = play of J4).
 
-Result: per joint servo = upright + sign * scale * tilt, then a wrist table over the forearm
-direction for what is left. The height is never fitted: it is the independent check that the
+Result: per joint servo = upright + sign * scale * tilt. The wrist gets a slope over the forearm
+direction only if the measurements show it is needed; never a table with one point per pose: that
+follows the +-1 deg of measuring noise, and every corner in it is a sudden change of wrist speed. The height is never fitted: it is the independent check that the
 angles were measured correctly.
 """
 from __future__ import annotations
@@ -29,7 +30,7 @@ SCALE_SPAN = 30.0   # deg: and the joint must have moved at least this much
 SCALE_ERR = 0.06    # and the scale must be known at least this well (standard error)
 J4_ROWS, J4_SPAN = 4, 16.0
 SCALE_LO, SCALE_HI = 0.80, 1.20
-MERGE = 4.0         # deg of forearm direction: closer poses share one wrist table point
+LINE_GAIN = 0.85     # the wrist gets a slope over the poses only if that cuts the held-out error to this share
 OUTLIER = 5.0       # deg: a row this far off the fit should be measured again
 
 
@@ -70,6 +71,24 @@ def _line(a, s, sign, scale):
         if SCALE_LO <= g <= SCALE_HI and err <= SCALE_ERR:
             return float(u), float(g), True
     return float(np.mean(s - sign * scale * a)), scale, False
+
+
+def _wrist_rest(pts):
+    """(upright, table) of the wrist from [(forearm direction, servo offset needed)]: one constant, or a
+    straight slope (two table points far outside the working range) if it predicts unseen poses better."""
+    a, y = pts[:, 0] - 90.0, pts[:, 1]
+
+    def held_out(M):
+        H = M @ np.linalg.pinv(M)
+        return float(np.sqrt(np.mean(((y - H @ y) / np.maximum(1e-6, 1 - np.diag(H))) ** 2)))
+
+    one = np.ones_like(a)
+    M = np.c_[one, a]
+    if len(a) >= SCALE_ROWS and np.ptp(a) >= SCALE_SPAN and held_out(M) < LINE_GAIN * held_out(np.c_[one]):
+        c, m = np.linalg.lstsq(M, y, rcond=None)[0]
+        u = round(float(c), 1)
+        return u, [[d, round(float(c + m * (d - 90.0)) - u, 3)] for d in (20.0, 160.0)]
+    return round(float(y.mean()), 1), []
 
 
 def score(cal, rows):
@@ -149,16 +168,7 @@ def fit(cal, rows) -> Result:
         need = r["servo"][2] - s3 * g3 * r["tool"]
         a12 = t[0] + t[1]
         pts.append((a12, need - s3 * g3 * (180.0 - k.TOOL_OFFSET - a12)))
-    pts.sort()
-    groups = [[pts[0]]]
-    for p in pts[1:]:
-        if p[0] - groups[-1][0][0] <= MERGE:
-            groups[-1].append(p)
-        else:
-            groups.append([p])
-    table = [(float(np.mean([p[0] for p in g])), float(np.mean([p[1] for p in g]))) for g in groups]
-    up["wrist"] = round(float(np.mean([t for _, t in table])), 1)
-    res.wrist = [[round(a, 1), round(t - up["wrist"], 3)] for a, t in table]
+    up["wrist"], res.wrist = _wrist_rest(np.array(pts))
 
     new = k.Calib(up, {}, cal.flip, res.wrist, scale)
     names = {"up": "①", "fore": "②", "tool": "③"}

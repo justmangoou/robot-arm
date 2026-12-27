@@ -712,9 +712,10 @@ class CalibMeasure:
             return
         w._pad_finish(send_final=False)
         w.s["calib_prev"] = before
+        text = self._text(res)  # before _load(): it shows old -> new
         self._load(d)
         self.refresh()
-        self.report.setText(self._text(res) + "<br><b>Đã áp dụng.</b> Kiểm tra: đi lại 3–4 tư thế, đo ③ và ④. "
+        self.report.setText(text + "<br><b>Đã áp dụng.</b> Kiểm tra: đi lại 3–4 tư thế, đo ③ và ④. "
                             "Tệ hơn trước thì bấm Hoàn tác.")
 
     def undo(self):
