@@ -44,6 +44,7 @@ class AutoPick:
         self.until = 0.0
         self.base_ready = 0.0
         self.j5_ready = 0.0
+        self.j5_goal = None  # J5 still turning there in beats (suction on)
         self.pos = None  # planned (x, z) of the tip
 
     # ---------- UI ----------
@@ -220,11 +221,20 @@ class AutoPick:
                     self.w.joints[n].dragging = False
             self.say(why or "Đã dừng gắp tự động", why is not None)
         self.actions, self.path = [], []
+        self.j5_goal = None
 
     def _tick(self):
         w = self.w
         if self.timer is None or w.lift_timer is not self.timer or not w.connected:
             return self.abort("Gắp tự động bị dừng" if self.timer is not None else None)
+        if self.j5_goal is not None and time.monotonic() >= self.j5_next:  # holding a part: J5 in beats
+            from .main_window import J5_BEAT  # noqa: PLC0415
+            d = self.j5_goal - self.j5_pos
+            self.j5_pos += max(-J5_BEAT, min(J5_BEAT, d))
+            self.j5_next = time.monotonic() + self.j5_period
+            w.send(f"S3 {self.j5_pos:.1f}")
+            if abs(d) <= J5_BEAT:
+                self.j5_goal = None
         if self.path:
             q = self.path.pop(0)
             last = not self.path
@@ -250,11 +260,15 @@ class AutoPick:
                 w.send("U1" if a[1] else "U0")
             elif kind == "j5":
                 # turns while the arm travels; the wait before going down covers it too
-                from .main_window import CARRY_ARM, SERVO_LIMITS  # noqa: PLC0415
+                from .main_window import J5_BEAT, J5_BEAT_SPEED, SERVO_LIMITS  # noqa: PLC0415
                 vmax, amax = SERVO_LIMITS["gripper"]
-                if w.carrying:
-                    vmax, amax = vmax * CARRY_ARM, amax * CARRY_ARM
+                self.j5_goal = None
                 d = abs(a[1] - w.angle_of("gripper"))
+                if w.carrying:  # same small beats as with the pad
+                    self.j5_goal, self.j5_pos, self.j5_next = a[1], w.angle_of("gripper"), now
+                    self.j5_period = J5_BEAT / w.s["pad"].get("j5_carry_speed", J5_BEAT_SPEED)
+                    self.j5_ready = now + (math.ceil(d / J5_BEAT) + 1) * (self.j5_period + 0.02) + 0.3
+                    continue
                 self.j5_ready = now + d / vmax + vmax / amax + 0.2
                 w.send(f"S3 {a[1]:.1f}")
             elif kind == "base":

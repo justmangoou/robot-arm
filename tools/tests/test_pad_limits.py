@@ -162,6 +162,7 @@ class PadLimits(unittest.TestCase):
             for btn, way in (("rb", 1), ("lb", -1), ("right", 1), ("left", -1)):
                 for hold in (0.06, 0.2, 0.5, 1.0, 2.5):  # the longest one runs into the limit
                     self.assertIsNotNone(self.place(165, 90, carry))
+                    self.w.pad_j5_beat = 0.0
                     lim = (top * 0.9, acc * 0.9) if carry else (top, acc)
                     pos = tgt = 90.0
                     vel = ff = 0.0
@@ -205,6 +206,68 @@ class PadLimits(unittest.TestCase):
             safe.assert_called_once()
             self.assertIn("H", send((0.02, dict(held=both | {"left"}, pressed={"left"})), (0.1, {})))
             self.w.at_home = False
+
+    def j5(self, *moves, carry=True):
+        """Every J5 angle sent, one list entry per tick (None: nothing sent)."""
+        self.assertIsNotNone(self.place(165, 90, carry))
+        self.w.pad_j5_beat = 0.0
+        out = []
+        for _, new in self.drive([0] * 3, moves, carry):
+            got = [c.split()[4] for c in new if c.startswith("JS * * *")]
+            out.append(tuple(map(float, got[-1].split(":"))) if got else None)
+        return out
+
+    def test_j5_turns_in_beats_while_sucking(self):
+        for b, way in (("right", 1), ("left", -1)):
+            tap = [x for x in self.j5((0.02, dict(held={b})), (0.8, {})) if x]
+            self.assertEqual(tap[-1], (90.0 + 3 * way, 0.0))  # one tap = exactly one beat
+            ticks = self.j5((3.0, dict(held={b})), (0.6, {}))
+            sent = [x for x in ticks if x]
+            stops = [p for p, v in sent if v == 0]
+            self.assertAlmostEqual(abs(stops[-1] - 90), 36, delta=4)  # 12 deg/s on average
+            self.assertTrue(all(abs(abs(p2 - p1) - 3) < 0.02 for p1, p2 in zip(stops, stops[1:])), stops)
+            self.assertLess(max(abs(v) for _, v in sent), 35)
+            self.assertGreater(ticks[:150].count(None), 10)  # rests between beats
+            fine = [x for x in self.j5((0.02, dict(held={b}, lt=1.0)), (0.6, {})) if x]
+            self.assertEqual(fine[-1], (90.0 + way, 0.0))
+        free = [x for x in self.j5((1.0, dict(held={"right"})), (0.5, {}), carry=False) if x]
+        self.assertGreater(free[-1][0], 145)  # without suction: as fast as before
+
+    def test_j5_when_suction_changes_in_mid_turn(self):
+        for first in (False, True):
+            self.place(165, 90, first)
+            self.w.pad_j5_beat = 0.0
+            sent = []
+            for i, (_, new) in enumerate(self.drive([0] * 3, ((1.0, dict(held={"right"})), (0.6, {})), first)):
+                if i == 15:
+                    self.w.carrying = not first
+                sent += [tuple(map(float, c.split()[4].split(":"))) for c in new if c.startswith("JS * * *")]
+            self.assertTrue(all(b[0] >= a[0] for a, b in zip(sent, sent[1:])), sent)
+            self.assertLess(max(abs(b[1] - a[1]) for a, b in zip(sent, sent[1:])), 15, sent)  # no jump in speed
+            self.assertEqual(sent[-1][1], 0)
+
+    def test_auto_run_turns_j5_in_beats_while_sucking(self):
+        from armapp import autopick as ap
+        w = self.w
+        for carry in (False, True):
+            self.place(165, 90, carry)
+            a = next(x for x in vars(w).values() if hasattr(x, "j5_goal") and hasattr(x, "actions"))
+            a.timer = w.lift_timer = QTimer()
+            a.path, a.until, a.base_ready = [], 0.0, 0.0
+            a.actions = [("j5", 80.0), ("waitbase",), ("msg", "done")]
+            start, n = type(self).now, len(w.link.cmds)
+            last = None
+            with mock.patch.object(ap.time, "monotonic", lambda: type(self).now):
+                while a.timer is not None and type(self).now < start + 20:
+                    type(self).now += ap.TICK
+                    had = len(w.link.cmds)
+                    a._tick()
+                    if len(w.link.cmds) > had:
+                        last = type(self).now
+            w.lift_timer = None
+            sent = [float(c.split()[1]) for c in w.link.cmds[n:] if c.startswith("S3 ")]
+            self.assertEqual(sent, [87.0, 84.0, 81.0, 80.0] if carry else [80.0])
+            self.assertGreater(type(self).now - last, 0.2)  # it waited for the last beat
 
 
 if __name__ == "__main__":
