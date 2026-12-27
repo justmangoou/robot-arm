@@ -19,7 +19,7 @@ The TMC2208 EN pin is soldered to GND (driver always on). GPIO2, 8 and 9 are lef
 
 ## Power
 
-12 V 15 A supply feeds the TMC2208 and an XL4016 buck set to 5.5 V (servos, pump and valve). The pump is a 5.5-6 V part: power its MOSFET module from the 5.5 V rail, never from 12 V. All grounds are common. Tie TMC2208 MS1 and MS2 to GND (1/8 microstepping, `kMicrosteps` in `config.h`). The ESP32 is powered only by the USB cable to the PC: leave its 5V pin unconnected, but join its GND to the supply ground.
+12 V 15 A supply feeds the TMC2208 and an XL4016 buck set to 5.5 V (servos). A second buck (LM2596) on the same 12 V supply feeds only the pump and valve, so the pump cannot pull down the servo supply; never join the two buck outputs. The pump is a 5.5-6 V part: power its MOSFET module from the LM2596 (5 to 6.2 V, measured before connecting the pump), never from 12 V. All grounds are common. Tie TMC2208 MS1 and MS2 to GND (1/8 microstepping, `kMicrosteps` in `config.h`). The ESP32 is powered only by the USB cable to the PC: leave its 5V pin unconnected, but join its GND to the supply ground.
 
 ## Layout
 

@@ -2,6 +2,13 @@
 
 > File này là "bộ nhớ chung" giữa Claude Code **head** (lên kế hoạch, trao đổi với Vinh) và Claude Code **coder** (sửa code). Quy trình ở `CLAUDE.md`. Head ghi vào mục 0 và 7; coder cập nhật mục 1, 4, 5, 7, 8 sau mỗi việc.
 
+## Trạng thái 27/12/2026: Vinh báo tay máy chạy mượt, tạm chốt, không đổi gì thêm
+
+- **Động học ngược (IK), tay cầm Xbox:** đầu hút luôn song song mặt đất, đi thẳng; góc đã hiệu chỉnh theo số Vinh đo bằng điện thoại. Hệ số hiệu chỉnh nằm trong `settings.json` trên máy Vinh, **chưa có trên GitHub** (bản trên GitHub là số cũ).
+- **Tay master:** chạy trong `arm_app` (C3 + 2 × ADS1115), lái J1–J4 và công tắc hút; J5 xoay bằng tay cầm. Có lọc gai, chốt dừng khi nhảy hẳn > 40°, 4 đồ thị J1–J4. Lưu ý phần cứng: chiết áp **J1 mòn** (nhiễu một dải góc), **J2 thỉnh thoảng gai**; ngày 26/12 nguồn 3V3 của J4 từng chập chờn (Vinh đã sửa). Muốn hết hẳn nhiễu thì thay chiết áp J1, J2.
+- **Nguồn:** thêm một mạch hạ áp LM2596 riêng cho bơm + van, tách khỏi XL4016 của servo (`docs/context/MACH_DIEN_NOI_CHAN.md` mục 3.3b). Điện áp ra Vinh chưa báo.
+- **Bơm bật:** chỉ J5 chậm hơn (30°/s), phần còn lại đủ tốc độ; chậm khi giữ LT.
+
 ## 0. Quyết định đã chốt (2026-12-14)
 
 - **Bài thi:** 5 phút. ~~Điều khiển tay cầm Xbox~~ → **đổi 14/12 (Vinh chốt với head): điều khiển CHÍNH bằng tay master, Xbox là DỰ PHÒNG** (chỉ dùng khi master quá khó hoặc lỗi). **Không sửa gì cách điều khiển Xbox** (kể cả giữ song song), trừ phần bắt buộc do đổi servo J5 (việc 4). **Đổi 25/12 (Vinh): được sửa tay cầm Xbox cho mượt hơn và song song tốt hơn** (IK giữ nguyên cách điều khiển, đầu hút vẫn luôn song song).
@@ -59,7 +66,7 @@
 | Tay master (19/12: đã nối) | 2 × ADS1115 (0x48, 0x49) trên mạch 2 | SDA 6, SCL 7 |
 
 - Board: ESP32-C3 SuperMini, serial qua USB CDC 115200.
-- Nguồn: 12 V cho TMC2208; buck XL4016 5,5 V cho servo, bơm, van.
+- Nguồn: 12 V cho TMC2208; buck XL4016 5,5 V cho servo; từ 27/12 thêm buck LM2596 riêng cho bơm + van (từ cùng nguồn 12 V, chung GND).
 - GPIO6/7: I2C của tay master (2 × ADS1115, 0x48 và 0x49).
 - Hình học (mm): H 103, L1 115, L2 120, **L4 114,5** (từ trục cổ tay đến mặt núm hút; đầu hút được làm dài thêm 11 mm). `TOOL_OFFSET` 90°.
 
@@ -182,12 +189,11 @@
 - **`settings.json`:** Tuấn chạy app cũng ghi vào file này. Nếu máy Tuấn sửa nó thì Tuấn đừng commit; `git checkout settings.json` trước khi pull.
 - **72° chính xác** chỉ đúng khi `BSCALE` = 1. Nếu ai đó đã chạy `BFIX`/`BSCALE`, kiểm tra bằng lệnh `BSCALE` (phải in 22.22 steps/deg).
 - **Đế open loop:** mất bước (kẹt, sụt 12 V) thì board không biết. Sửa bằng cách xoay về vạch 0 rồi `Z`.
-- **Servo cổ tay mới:** chưa làm bước ①② hiệu chỉnh trong ô đổi servo (`upright.wrist` vẫn 47,3).
 - **Phần cứng chưa xong từ trước:**
   - Dây van và diode bảo vệ.
   - Vai/khuỷu có rơ khoảng 5°. `DB` về lại 0,40 / 0,65 / 0,30 (27/12); còn lại là siết cơ khí.
 - **Tài liệu cũ:** `schematics/` vẫn vẽ AS5600.
-- **Chưa có test trong repo** (đã chốt: chưa cần).
+- **Test:** `python -m unittest discover -s tools/tests` (51 test, board giả lập).
 
 ## 6. Cách làm việc
 
@@ -214,10 +220,10 @@ python tools/arm_app.py           # app
 | # | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 1 | Xoay đế đúng 1/5 vòng (72°) | **tạm hoãn**, Vinh chưa quyết | Toán đã đúng: 1600 bước; `B 72` dùng được ngay |
-| 2 | Firmware đọc tay master (ADS1115 → dòng `A`) | **code xong 16/12, chưa thử phần cứng** | Chi tiết bên dưới. Làm TRƯỚC: thử được với ADS1115 + 1 chiết áp trên breadboard, chưa cần tay master |
+| 2 | Firmware đọc tay master (ADS1115 → dòng `A`) | **xong**, chạy trên phần cứng thật | Chi tiết bên dưới. Làm TRƯỚC: thử được với ADS1115 + 1 chiết áp trên breadboard, chưa cần tay master |
 | 3 | Sửa 2 lỗi review 14/12 (B1, B2) | **code xong 16/12, chưa thử trên tay thật** | Chi tiết bên dưới. Nhỏ, làm đầu tiên hoặc gộp với việc 2 (commit riêng) |
-| 4 | J5 đổi sang servo 180° (firmware + app) | **code xong 16/12** (Vinh đã thay servo); chưa nạp/thử trên tay thật | Chi tiết bên dưới |
-| 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **code xong 23/12, thử bằng dữ liệu giả; chưa thử trên tay thật** | Theo yêu cầu Vinh 23/12: nút **Chuyển sang TAY MASTER** trên đầu app. **Khác spec:** không có hiệu chỉnh 2 điểm; dùng home của `master_sim.py` (`home_counts`/`home_deg`/`sign`, hàm chung `master_filter.master_deg`) để sim và app tính góc như nhau. Chưa chia cho `vref` (chưa nối). Chưa dùng được trên tay thật tới khi J3 (GND) + J4/J5 (chạm) sửa xong và ghi lại home |
+| 4 | J5 đổi sang servo 180° (firmware + app) | **xong**, chạy trên tay thật | Chi tiết bên dưới |
+| 5 | Chế độ master trong app (hiệu chỉnh, lọc, bắt đầu an toàn, bám 1:1, công tắc hút) | **xong**, đã chạy với tay thật (Vinh báo ổn 27/12) | Theo yêu cầu Vinh 23/12: nút **Chuyển sang TAY MASTER** trên đầu app. **Khác spec:** không có hiệu chỉnh 2 điểm; dùng home của `master_sim.py` (`home_counts`/`home_deg`/`sign`, hàm chung `master_filter.master_deg`) để sim và app tính góc như nhau. Chưa chia cho `vref` (chưa nối). Chưa dùng được trên tay thật tới khi J3 (GND) + J4/J5 (chạm) sửa xong và ghi lại home |
 | 6 | **Thử I2C tay master chỉ với USB, trước khi cắm 12 V** | **đang làm** (19/12): I2C đạt; còn xoay từng khớp + 12 V | Gộp với việc 2: lệnh `I2C` + `MIMIC`. Chi tiết bên dưới |
 | 7 | **Vinh: nhận lại chân + giảm nhiễu tay master** (chỉ USB) | **chờ Vinh làm trên tay thật** (21/12): Vinh đang hàn lại / thay **tất cả** chiết áp, test từng cái J1→J5→công tắc bằng `tools/master_pottest.py` | Danh sách bên dưới. Chưa cắm 12 V |
 
@@ -361,6 +367,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+- 2026-12-27 — coder — Vinh thử trên tay thật: **mọi thứ chạy mượt, tạm chốt**. Ghi trạng thái cuối ở đầu file; thêm mạch LM2596 cho bơm + van vào tài liệu nối chân và README. Không đổi code.
 - 2026-12-27 — coder — Vinh: **bỏ hết phần chạy chậm khi bơm bật, chỉ J5 chậm hơn**; mọi phần khác chỉ chậm khi giữ LT. Firmware: bỏ `kCarryBaseSpeed`/`kCarryServoSpeed` và `BaseAxis::setCarry()`, thêm `kCarryJ5Speed = 0.5` (chỉ tốc độ, gia tốc giữ nguyên). App: `CARRY_J5 = 0.5` thay `CARRY_ARM`/`CARRY_BASE` (tay cầm, gắp-đặt, tay master); LT + J5 vẫn 10°/s. 51/51 test với board giả lập; **chưa thử trên tay thật**. Vinh đang tách nguồn bơm/van sang LM2596 riêng (con hiện có thiếu biến trở, phải đo OUT trước khi nối).
 - 2026-12-27 — coder — Vinh: **bỏ J5 xoay từng nhịp khi hút** (thử trên tay thật: bấm gần như không xoay nữa) → app về đúng bản trước (4684bdc): J5 60°/s cả khi hút, chạy tự động dùng lại `S3`. Có thể nhịp 3° quá nhỏ để thắng ma sát / ống hơi (chưa chứng minh). J5 yếu khi bơm bật: vẫn nghi sụt áp hoặc ống hơi, **chưa đo**
 - 2026-12-27 — coder — Vinh: bơm bật thì J5 đôi khi giật (Vinh nghi sụt áp nguồn chung 5,5 V, **chưa đo**) → **khi đang hút, J5 xoay từng nhịp 3° rồi nghỉ** (`J5_BEAT*`, `_pad_j5_step`), trung bình 12°/s; bấm 1 cái = đúng 3°, giữ LT = 1°. Ô "J5 khi đang hút" trong thẻ tay cầm chỉnh 3–14°/s (`pad.j5_carry_speed`). Chạy tự động lúc mang vật cũng xoay J5 theo nhịp và chờ xong mới hạ (`autopick.py`). Không hút: như cũ (60°/s). Chỉ đổi app, không cần nạp. Test giả lập đạt, chưa thử tay thật

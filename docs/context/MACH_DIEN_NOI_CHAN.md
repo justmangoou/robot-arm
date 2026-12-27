@@ -1,6 +1,6 @@
 # MẠCH ĐIỆN TAY MÁY: SƠ ĐỒ NỐI CHÂN (bàn giao cho Claude Code)
 
-> Cập nhật: 14/12/2026 (chiều). Tổng hợp từ các buổi vẽ mạch với Claude (claude.ai).
+> Cập nhật: 27/12/2026 (thêm LM2596 riêng cho bơm + van; hình 01 chưa vẽ mạch này). Bản gốc: 14/12/2026 (chiều). Tổng hợp từ các buổi vẽ mạch với Claude (claude.ai).
 > File này **chỉ nói về nối chân**: chân nào của linh kiện nào nối với chân nào.
 > Vị trí vật lý của linh kiện trên mạch và trong hộp: xem `PROJECT_CONTEXT_ROBOT_ARM.md`.
 > Nếu hai file nói khác nhau về **nối chân**, file này mới hơn (xem mục 7).
@@ -18,6 +18,7 @@ Hình kèm theo:
 |---|---|---|
 | PSU | Nguồn tổ ong 12V 10A | không cầu chì, không công tắc |
 | XL4016 | Mạch hạ áp | chỉnh OUT = **6,0V** |
+| LM2596 | Mạch hạ áp thứ hai (HW-411), thêm 27/12 | **riêng cho bơm + van**; OUT phải trong 5–6,2V, đo khi chưa nối tải |
 | ESP32 | ESP32-C3 SuperMini | logic 3,3V; nguồn qua USB-C từ laptop |
 | TMC2208 | Driver động cơ bước | lái NEMA 17 (J1) |
 | NEMA 17 | Động cơ bước J1 | 4 dây: đỏ, xanh nước, đen, xanh lá |
@@ -40,10 +41,11 @@ Hình kèm theo:
 
 | Net | Nối chung các chân |
 |---|---|
-| **12V** | PSU V+ · TMC2208 VM · C1 (+) · XL4016 IN+ |
-| **6V** | XL4016 OUT+ · V+ của J2, J3, J4, J5 · C2 (+) · HW-517 DC+ |
+| **12V** | PSU V+ · TMC2208 VM · C1 (+) · XL4016 IN+ · LM2596 IN+ |
+| **6V** | XL4016 OUT+ · V+ của J2, J3, J4, J5 · C2 (+) |
+| **6V bơm** | LM2596 OUT+ · HW-517 DC+ (**không** nối với 6V của XL4016) |
 | **3V3** | ESP32 3V3 · TMC2208 VIO |
-| **GND** | PSU V− · XL4016 IN− · XL4016 OUT− · TMC2208 GND (2 chân) · TMC2208 EN · TMC2208 MS1 · TMC2208 MS2 · C1 (−) · C2 (−) · GND của J2–J5 · ESP32 GND · HW-517 DC− · HW-517 GND (lỗ tín hiệu) |
+| **GND** | PSU V− · XL4016 IN− · XL4016 OUT− · LM2596 IN− · LM2596 OUT− · TMC2208 GND (2 chân) · TMC2208 EN · TMC2208 MS1 · TMC2208 MS2 · C1 (−) · C2 (−) · GND của J2–J5 · ESP32 GND · HW-517 DC− · HW-517 GND (lỗ tín hiệu) |
 | **220V** | Ổ điện → PSU L, N, PE (bọc kín đầu dây) |
 | 5V | ESP32 chân 5V: **không nối** (ESP32 ăn nguồn USB) |
 
@@ -100,6 +102,19 @@ Cặp cuộn NEMA 17: đỏ–xanh nước (cuộn 1), đen–xanh lá (cuộn 2
 | OUT+ | 6V |
 | OUT− | GND |
 
+### 3.3b LM2596 (chỉ cho bơm + van)
+
+| Chân | Nối tới |
+|---|---|
+| IN+ | 12V (có thể bắt chung cổng IN+ của XL4016) |
+| IN− | GND |
+| OUT+ | HW-517 DC+ |
+| OUT− | HW-517 DC− (GND) |
+
+- Lý do: bơm chạy nghi làm sụt áp nguồn servo, J5 xoay yếu hoặc giật.
+- Không nối OUT+ của hai mạch hạ áp với nhau.
+- Module Vinh chụp ảnh 27/12 **thiếu biến trở chỉnh áp**: thay module thì phải đo OUT trước khi nối bơm.
+
 ### 3.4 Servo J2–J5 (cáp 3 dây: cam = S, đỏ = V+, nâu = GND)
 
 | Servo | S | V+ | GND |
@@ -113,7 +128,7 @@ Cặp cuộn NEMA 17: đỏ–xanh nước (cuộn 1), đen–xanh lá (cuộn 2
 
 | Chân HW-517 | Nối tới |
 |---|---|
-| DC+ | 6V |
+| DC+ | 6V bơm (LM2596 OUT+) |
 | DC− | GND |
 | PWM (lỗ to J1) | ESP32 GPIO5 |
 | GND (lỗ to J1) | GND |
