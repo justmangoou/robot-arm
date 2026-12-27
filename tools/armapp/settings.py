@@ -24,7 +24,7 @@ DEFAULTS = {
     "tool_len": 114.5,                 # mm: wrist axis to the suction cup face (L4)
     "heights": [90, 95],               # mm: tip height presets (stick clicks)
     "safe_pose": None,                 # servo angles [shoulder, elbow, wrist] LB + RB + D-pad right goes to (None: default pose)
-    "pad": {"enabled": True, "tip_speed": 200.0, "base_speed": 90.0, "j5_speed": 60.0, "j5_carry_speed": 12, "hop_mm": 2,
+    "pad": {"enabled": True, "tip_speed": 200.0, "base_speed": 90.0, "j5_speed": 60.0, "hop_mm": 2,
             "wrist_lag_ms": 60},  # left stick: the wrist command waits this long (light servo, reacts first)
 }
 

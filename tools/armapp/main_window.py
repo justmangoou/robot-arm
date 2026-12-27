@@ -70,11 +70,6 @@ SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leavin
 PAD_SOFT_MARGIN = 0.3   # mm: the pad brakes to a stop this far before a reach / height limit
 PAD_SOFT_ACC = 0.6      # that braking uses this share of the joints' deceleration (the limiter keeps up)
 PAD_WRIST_LAG_MS = 60    # default of settings pad.wrist_lag_ms (left stick wrist delay)
-# J5 while the suction is on turns in small beats: J5_BEAT deg, a rest, the next one. The pump pulls the
-# shared 5.5 V supply down; a rest between short moves lets it recover (one long turn made J5 jerk).
-J5_BEAT = 3.0           # deg per beat (also what one tap turns)
-J5_BEAT_FINE = 1.0      # deg per beat with LT held
-J5_BEAT_SPEED = 12      # deg/s on average: default of settings pad.j5_carry_speed (3..14: a beat takes ~0.2 s)
 SYNC_STEP = 0.9         # and at most this share of PAD_JOINT_SPEED, so a pad step never hits that cap
 # Master arm mode (tools/armapp/master_mode.py, HANDOFF task 5)
 MASTER = {
@@ -352,8 +347,6 @@ class MainWindow(QMainWindow):
         self.pad_base = None      # base target while the stick turns the base
         self.pad_j5 = None
         self.pad_j5_v = 0.0
-        self.pad_j5_goal = None  # where the beat under way ends (suction on)
-        self.pad_j5_beat = 0.0   # when the next beat may start
         self.pad_trim_block = False  # see _pad_tick
         self.carrying = False  # suction on (from the board's "suction on/off" reply)
         self.pad_last_send = 0.0
@@ -420,9 +413,6 @@ class MainWindow(QMainWindow):
         self.calib_btn.clicked.connect(lambda: self.show_section("calib"))
         head.layout().addSpacing(8)
         head.layout().addWidget(self.calib_btn)
-        self.j5c_btn = button("J5 khi hút", tip="Kéo trang tới ô chỉnh tốc độ xoay từng nhịp của J5 khi bơm bật")
-        self.j5c_btn.clicked.connect(lambda: self.show_section("j5"))
-        head.layout().addWidget(self.j5c_btn)
         head.layout().addStretch(1)
         head.layout().addWidget(self.pad_label)
         head.layout().addSpacing(16)
@@ -486,10 +476,6 @@ class MainWindow(QMainWindow):
 
     def show_section(self, name):
         """Open a part of the page and scroll it to the top (header button, --open <name>)."""
-        if name == "j5":
-            QTimer.singleShot(150, lambda: (self.scroll.ensureWidgetVisible(self.pad_j5c, 50, 300),
-                                            self.pad_j5c.setFocus()))
-            return
         card, box = {"calib": (self.calib_card, self.calib_meas.box)}[name]
         box.btn.setChecked(True)
         # after the layout has settled: the card has just grown
@@ -826,14 +812,6 @@ class MainWindow(QMainWindow):
         self.pad_wlag.valueChanged.connect(lambda v: self._pad_set("wrist_lag_ms", v))
         c.add(hrow(label("Cổ tay chờ vai/khuỷu"), self.pad_wlag,
                    label("(đầu hút nghiêng trước khi lên/xuống: tăng · nghiêng ngược: giảm)", "note")))
-        self.pad_j5c = QSpinBox()
-        self.pad_j5c.setRange(3, 14)
-        self.pad_j5c.setSuffix(" °/s")
-        self.pad_j5c.setValue(int(self.s["pad"].get("j5_carry_speed", J5_BEAT_SPEED)))
-        self.pad_j5c.setToolTip("Khi bơm đang bật, J5 xoay từng nhịp nhỏ rồi nghỉ. Số nhỏ hơn = nghỉ lâu hơn giữa hai nhịp.")
-        self.pad_j5c.valueChanged.connect(lambda v: self._pad_set("j5_carry_speed", v))
-        c.add(hrow(label("J5 khi đang hút"), self.pad_j5c,
-                   label(f"(xoay từng nhịp {J5_BEAT:.0f}° · còn giật: giảm · chậm quá: tăng)", "note")))
         self.hop_ref = None  # z the slow in/out lift started from (None: not lifted since the last up/down)
         self.z_lock = None   # height preset the tip is held at (None: free)
         hs = []
@@ -2803,41 +2781,20 @@ class MainWindow(QMainWindow):
         the board never runs past the last angle and turns back (27/12: 12 deg too far, then back).
         Own send timer, so it also moves while the arm streams."""
         j = self.joints.get("gripper")
-        now = time.monotonic()
         if j is None or (want == 0 and self.pad_j5 is None):
             return
         if self.pad_j5 is None:
             self.pad_j5 = j.clamp(self.angle_of("gripper"))
             self.pad_j5_v = self.pad_j5_sent = 0.0
-            self.pad_j5_goal = None
-        lo, hi = j.lo, j.hi
-        if not self.carrying:
-            self.pad_j5_goal = None
-        else:  # suction on: one beat at a time; a beat begun is finished, also after letting go
-            if self.pad_j5_goal is None and want != 0:
-                if self.pad_j5_v != 0:
-                    want = 0.0  # suction came on in mid-turn: stop first
-                elif now >= self.pad_j5_beat:
-                    size = J5_BEAT_FINE if abs(want) <= PAD_SLOW["j5"] else J5_BEAT
-                    self.pad_j5_goal = j.clamp(self.pad_j5 + math.copysign(size, want))
-                    self.pad_j5_beat = now + J5_BEAT / self.s["pad"].get("j5_carry_speed", J5_BEAT_SPEED)
-                else:
-                    return  # resting
-            if self.pad_j5_goal is not None:
-                goal = self.pad_j5_goal
-                want = math.copysign(self.s["pad"]["j5_speed"], goal - self.pad_j5)
-                lo, hi = min(goal, self.pad_j5), max(goal, self.pad_j5)
         acc = SERVO_LIMITS["gripper"][1] * SYNC_ACC * (CARRY_ARM if self.carrying else 1.0)
         step = acc * dt
         v = self.pad_j5_v + max(-step, min(step, want - self.pad_j5_v))
-        room = (hi if v > 0 else lo) - self.pad_j5  # brake in time for the limit (or the end of the beat)
+        room = (j.hi if v > 0 else j.lo) - self.pad_j5  # brake in time for the limit
         top = math.sqrt(2 * acc * abs(room)) if room * v > 0 else 0.0
         v = max(-top, min(top, v))
         nxt = j.clamp(self.pad_j5 + v * dt)
         if abs(room) < 0.05 and v * want >= 0:
             v = 0.0
-            if self.pad_j5_goal is not None:
-                nxt = self.pad_j5_goal
         before, self.pad_j5, self.pad_j5_v = self.pad_j5, nxt, v
         d = round(nxt, 2)
         self.show_preview(j, d)
@@ -2846,10 +2803,11 @@ class MainWindow(QMainWindow):
                 self.send(f"JS * * * {d:.2f}:0")
                 j.deg = d
             j.dragging = False
-            if want == 0 or self.pad_j5_goal is not None:
-                self.pad_j5 = self.pad_j5_goal = None
+            if want == 0:
+                self.pad_j5 = None
             return
         j.dragging = True
+        now = time.monotonic()
         if now - self.pad_j5_sent >= PAD_SEND:
             # Where this step starts, with its speed: the board makes the same step. The angle after
             # it would put the board one step ahead, to be taken back at the stop.
@@ -2875,7 +2833,7 @@ def main(argv=None):
 
     ap = argparse.ArgumentParser(description="Robot arm control")
     ap.add_argument("--port", help="serial port, e.g. COM4 (default: find the ESP32-C3)")
-    ap.add_argument("--open", choices=["calib", "j5"], help="open this part of the page at start")
+    ap.add_argument("--open", choices=["calib"], help="open this part of the page at start")
     ap.add_argument("--screenshot", help="render the window to this PNG and exit (no board)")
     args = ap.parse_args(argv)
     app = QApplication(sys.argv[:1])
