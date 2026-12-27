@@ -9,6 +9,7 @@ static constexpr uint32_t kSaveIdleMs = 1000;
 static constexpr float kStreamTau = 0.10f;      // s: how closely a joint follows a JS stream
 static constexpr float kLeadFullVel = 1.5f;     // deg/s: from this speed the full deadband lead
 static constexpr uint32_t kStreamHoldMs = 80;   // a stream target older than this carries no speed
+static constexpr int kGripper = 3;              // S3 = J5
 static const char *const kSaveKey[NUM_SERVOS] = {"s0", "s1", "s2", "s3"};
 static const char kPosePrefix[] = {'h', 'r'};  // flash keys h0..h3, r0..r3
 static const char *const kPoseName[] = {"home", "reach"};
@@ -72,6 +73,9 @@ void ServoJoints::aim(int n, float deg, float maxVel, float accel) {
   joint.target = constrain(deg, minDeg_[n], maxDeg_[n]);
   joint.maxVel = constrain(maxVel, 1.0f, cfg.speed * speedScale_);
   joint.accel = constrain(accel, 5.0f, cfg.accel * speedScale_);
+  if (!joint.stream) {
+    joint.holdLead = 0;  // last moved by a plain command: nothing to keep
+  }
   joint.stream = false;  // streamTo() sets it again
   if (!joint.powered) {
     joint.waiting = true;  // update() wakes it
@@ -320,9 +324,14 @@ void ServoJoints::ramp(int n) {
     // (time constant kStreamTau): it glides along with almost no lag instead of chasing points.
     // When the stream stops, the feed-forward drops out and the joint eases onto the last target.
     float ff = millis() - joint.streamMs <= kStreamHoldMs ? joint.ffVel : 0.0f;
+    const bool keepLead = n == kGripper;
+    if (keepLead && fabsf(ff) >= kLeadFullVel) {
+      joint.holdLead = copysignf(deadband_[n], ff);
+    }
+    const float restLead = keepLead ? joint.holdLead : 0.0f;
     if (ff == 0 && fabsf(d) < 0.01f && fabsf(joint.vel) < 0.5f) {
       joint.vel = 0;
-      write(n, joint.target);
+      write(n, joint.target, restLead);
       arrived(n);
       return;
     }
@@ -333,13 +342,13 @@ void ServoJoints::ramp(int n) {
       // Stopping: never pass the last target. Land on it and save here: the next ramp() call
       // returns early (angle == target, vel == 0), so the check above would never run.
       joint.vel = 0;
-      write(n, constrain(joint.target, minDeg_[n], maxDeg_[n]));
+      write(n, constrain(joint.target, minDeg_[n], maxDeg_[n]), restLead);
       arrived(n);
       return;
     }
     // Lead grows smoothly with the speed (full from kLeadFullVel): a joint whose speed passes
     // through zero (one joint turning round mid-line) no longer flips its pulse by 2 x deadband.
-    float lead = deadband_[n] * constrain(ff / kLeadFullVel, -1.0f, 1.0f);
+    float lead = keepLead ? restLead : deadband_[n] * constrain(ff / kLeadFullVel, -1.0f, 1.0f);
     write(n, constrain(next, minDeg_[n], maxDeg_[n]), lead);
     return;
   }

@@ -50,6 +50,7 @@ class ServoJoints {
   // pulse leads by this much in the direction of travel, so the servo starts following at once
   // instead of waiting until the error passes its deadband (stop-go steps, one servo after the
   // other). Dropped when the stream stops: less than the deadband, so the servo stays put.
+  // J5 keeps it instead: taking it away turned the gripper back a little after LB/RB.
   void setDeadband(int n, float deg);  // joint n (or all if n < 0), 0..2 deg, saved
   void printDeadband() const;
 
@@ -64,6 +65,7 @@ class ServoJoints {
     float accel = 0;
     bool stream = false;      // following a JS stream: smooth chase instead of stop-at-target
     float ffVel = 0;          // deg/s: how fast the streamed target is moving (feed-forward)
+    float holdLead = 0;       // J5 only: pulse lead kept after a stream stops (see ramp())
     uint32_t streamMs = 0;    // when the last streamed target came in
     bool unsaved = false;     // arrived, angle not yet written to flash
     uint32_t arrivedMs = 0;   // when it arrived; saved once it has stayed put for a while

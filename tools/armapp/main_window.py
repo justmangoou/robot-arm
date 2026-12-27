@@ -65,7 +65,7 @@ PAD_TRIM_SPEED = 2.0    # deg/s: D-pad up/down held turns the tool to calibrate 
 PAD_TRIM_TAP = 0.1      # deg: one tap of D-pad up/down
 PAD_TRIM_REPEAT = 0.3   # s: held this long, the tool keeps turning at PAD_TRIM_SPEED
 # The board's servo limits (include/config.h, kServoCfg): max speed deg/s, acceleration deg/s^2
-SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0), "gripper": (90.0, 150.0)}  # = config.h
+SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0), "gripper": (90.0, 400.0)}  # = config.h
 SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leaving room to correct
 PAD_SOFT_MARGIN = 0.3   # mm: the pad brakes to a stop this far before a reach / height limit
 PAD_SOFT_ACC = 0.6      # that braking uses this share of the joints' deceleration (the limiter keeps up)
@@ -346,6 +346,7 @@ class MainWindow(QMainWindow):
         self.pad_arm = None       # dict while the stick moves the tip
         self.pad_base = None      # base target while the stick turns the base
         self.pad_j5 = None
+        self.pad_j5_v = 0.0
         self.carrying = False  # suction on (from the board's "suction on/off" reply)
         self.pad_last_send = 0.0
         self.pad_v = {"x": 0.0, "z": 0.0, "b": 0.0, "j5": 0.0, "phi": 0.0, "w": 0.0}  # eased stick speeds
@@ -2280,7 +2281,7 @@ class MainWindow(QMainWindow):
             v["b"] = 0.0  # base: brake at once on release (BX); its own deceleration is the ease-out
         self._pad_arm_step(v["x"], v["z"], dt, busy, v["phi"])
         self._pad_base_step(v["b"] * self.cal.sign("base"), dt)
-        self._pad_j5_step(v["j5"] * self.cal.sign("gripper"), dt, busy)
+        self._pad_j5_step(raw["j5"] * self.cal.sign("gripper"), dt)
         self._pad_wrist_step(-v["w"] * self.cal.sign("wrist"), dt, busy)
 
     def _pad_with_master(self, st, dt):
@@ -2320,7 +2321,7 @@ class MainWindow(QMainWindow):
         if raw["b"] == 0:
             v["b"] = 0.0  # base: brake at once on release (BX)
         self._pad_base_step(v["b"] * self.cal.sign("base"), dt)
-        self._pad_j5_step(v["j5"] * self.cal.sign("gripper"), dt, False)
+        self._pad_j5_step(raw["j5"] * self.cal.sign("gripper"), dt)
 
     def _pad_wrist_step(self, v, dt, busy):
         """RT wrist mode: only the wrist servo turns, at v deg/s (servo degrees)."""
@@ -2756,30 +2757,43 @@ class MainWindow(QMainWindow):
             j.pending = round(j.clamp(self.pad_base + vb * PAD_BASE_LEAD), 1)
             self.flush(j)
 
-    def _pad_j5_step(self, v, dt, busy):
-        """LB/RB held: J5 turns at v deg/s (servo degrees), streamed like the wrist in RT mode.
-        Released: it stops where it is. Own send timer, so it also moves while the arm streams."""
+    def _pad_j5_step(self, want, dt):
+        """LB/RB held: J5 turns at `want` deg/s (servo degrees), streamed like the wrist in RT mode.
+        Its speed goes up and down in a straight line, always slower than the board can follow: so
+        the board never runs past the last angle and turns back (27/12: 12 deg too far, then back).
+        Own send timer, so it also moves while the arm streams."""
         j = self.joints.get("gripper")
-        if j is None or v == 0 or busy:
-            if self.pad_j5 is not None and j is not None:
-                j.dragging = False
-                self.send(f"JS * * * {self.pad_j5:.2f}:0")  # stop right there
-                self.pad_j5 = None
+        if j is None or (want == 0 and self.pad_j5 is None):
             return
         if self.pad_j5 is None:
-            self.pad_j5 = self.angle_of("gripper")
-            self.pad_j5_sent = 0.0
+            self.pad_j5 = j.clamp(self.angle_of("gripper"))
+            self.pad_j5_v = self.pad_j5_sent = 0.0
+        acc = SERVO_LIMITS["gripper"][1] * SYNC_ACC * (CARRY_ARM if self.carrying else 1.0)
+        step = acc * dt
+        v = self.pad_j5_v + max(-step, min(step, want - self.pad_j5_v))
+        room = (j.hi if v > 0 else j.lo) - self.pad_j5  # brake in time for the limit
+        top = math.sqrt(2 * acc * abs(room)) if room * v > 0 else 0.0
+        v = max(-top, min(top, v))
         nxt = j.clamp(self.pad_j5 + v * dt)
-        if nxt == self.pad_j5:  # at a limit
-            return
-        self.pad_j5 = nxt
-        j.dragging = True
+        if abs(room) < 0.05 and v * want >= 0:
+            v = 0.0
+        before, self.pad_j5, self.pad_j5_v = self.pad_j5, nxt, v
         d = round(nxt, 2)
         self.show_preview(j, d)
+        if v == 0:  # stopped: let go, or at a limit
+            if j.dragging or want == 0:
+                self.send(f"JS * * * {d:.2f}:0")
+                j.deg = d
+            j.dragging = False
+            if want == 0:
+                self.pad_j5 = None
+            return
+        j.dragging = True
         now = time.monotonic()
         if now - self.pad_j5_sent >= PAD_SEND:
-            at_end = nxt in (j.lo, j.hi)
-            self.send(f"JS * * * {d:.2f}:{0 if at_end else v:.1f}")
+            # Where this step starts, with its speed: the board makes the same step. The angle after
+            # it would put the board one step ahead, to be taken back at the stop.
+            self.send(f"JS * * * {before:.2f}:{v:.1f}")
             j.deg = d
             self.pad_j5_sent = now
 

@@ -156,6 +156,35 @@ class PadLimits(unittest.TestCase):
                     wrist = float(c.split()[3].split(":")[0])
                     self.assertLess(abs(wrist - stopped[2]), 0.3)
 
+    def test_j5_never_turns_back_after_letting_go(self):
+        top, acc = m.SERVO_LIMITS["gripper"]
+        for carry in (False, True):
+            for btn, way in (("rb", 1), ("lb", -1)):
+                for hold in (0.06, 0.2, 0.5, 1.0, 2.5):  # the longest one runs into the limit
+                    self.assertIsNotNone(self.place(165, 90, carry))
+                    lim = (top * 0.9, acc * 0.9) if carry else (top, acc)
+                    pos = tgt = 90.0
+                    vel = ff = 0.0
+                    path = [pos]
+                    for _, new in self.drive([0] * 3, ((hold, dict(held={btn})), (0.8, {})), carry):
+                        for c in new:
+                            if c.startswith("JS * * *"):
+                                tgt, ff = map(float, c.split()[4].split(":"))
+                        want = max(-lim[0], min(lim[0], ff + (tgt - pos) / 0.1))
+                        vel += max(-lim[1] * 0.02, min(lim[1] * 0.02, want - vel))
+                        n = pos + vel * 0.02
+                        if ff == 0 and (n - tgt) * (tgt - pos) > 0:
+                            n, vel = tgt, 0.0
+                        pos = n
+                        path.append(pos)
+                    back = max(((a - b) * way for a, b in zip(path, path[1:])), default=0)
+                    msg = f"carry={carry} {btn} {hold} s: ends {path[-1]:.1f}, furthest {max(p * way for p in path) * way:.1f}"
+                    self.assertGreater((path[-1] - 90) * way, 1.0, msg)
+                    self.assertLess(back, 0.05, msg)
+                    self.assertLess((max(p * way for p in path) - path[-1] * way), 0.1, msg)
+                    released = path[round(hold / 0.02)]
+                    self.assertLess(abs(path[-1] - released), 9.0, msg)
+
 
 if __name__ == "__main__":
     unittest.main()

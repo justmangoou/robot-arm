@@ -46,6 +46,8 @@ constexpr uint8_t STEPPER_DIR_PIN = 21;
 //  minUs/maxUs pulse width at 0 and 180 deg (servo datasheet, usually 500 / 2500)
 //  home       angle of the H command: arm straight up, tool square [console: SETHOME]
 //  speed      top speed, deg/s           accel  deg/s^2: how softly moves start and stop
+//             J5 carries almost nothing, so it may brake hard: it stops soon after LB/RB is let go
+//             (keep SERVO_LIMITS in tools/armapp/main_window.py the same)
 //  Shoulder and elbow have ~5 deg of mechanical play. Software compensation was tried and
 //  removed: it shifted every position, including home, away from what was set by eye.
 struct ServoConfig {
@@ -65,7 +67,7 @@ constexpr ServoConfig kServoCfg[NUM_SERVOS] = {
   {"shoulder",    0,   45.6f,  180.0f,  500,  2500, 135.6f,  60.0f, 120.0f},  // S0, J2: 20 kg servo
   {"elbow",       1,    7.0f,  170.0f,  500,  2500,  87.5f,  80.0f, 160.0f},  // S1, J3: MG996R
   {"wrist",       3,    0.0f,   90.0f,  500,  2500,  45.5f,  90.0f, 150.0f},  // S2, J4: MG90S
-  {"gripper",    10,    0.0f,  180.0f,  500,  2400,  90.0f,  90.0f, 150.0f},  // S3, J5: MG90S 180
+  {"gripper",    10,    0.0f,  180.0f,  500,  2400,  90.0f,  90.0f, 400.0f},  // S3, J5: MG90S 180
 };
 // clang-format on
 
