@@ -12,7 +12,6 @@
 //    home / reach pose            SETHOME, SETREACH      yes
 //                                 SETHOME n deg
 //    servo deadband help          DB [n] d               yes
-//    push against sticking        TUNE DITHER n d        no (kDitherDeg)
 //    base speed                   BSPEED deg/s           yes
 //    base step scale              BFIX, BSCALE           yes
 //    base zero                    Z                      yes
@@ -73,15 +72,6 @@ constexpr ServoConfig kServoCfg[NUM_SERVOS] = {
 // Servos are woken one at a time, this far apart, so their first moves never draw current
 // together (brown-out reset).
 constexpr uint32_t kServoWakeGapMs = 700;
-
-// Slow moves stick and jump (servo deadband + friction). A small +/- push on alternate pulses keeps
-// them sliding. Only while moving, and faded out with speed: fast moves do not stick.
-// Measured on the arm with tools/shake_cam.py (25/12), together with deadband help (DB) 1.2 on S0..S2.
-// The wrist steps mostly when its angle decreases; this helps, the rest is in the servo. Other values live:
-// TUNE DITHER n d, TUNE LEAD n d (RAM only, back to these / the saved DB after a restart).
-constexpr float kDitherDeg[NUM_SERVOS] = {0.6f, 0.6f, 0.6f, 0.0f};
-constexpr float kDitherFullVel = 15.0f;  // deg/s: full dither up to this speed,
-constexpr float kDitherZeroVel = 35.0f;  // none from this speed on
 
 // --------------------------------------------------------------------------------------------
 // 3. J5 GRIPPER ROTATION: MG90S 180 deg, an ordinary servo (S3)

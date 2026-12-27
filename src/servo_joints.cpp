@@ -208,23 +208,6 @@ void ServoJoints::printDeadband() const {
   Serial.print(" deg\r\n");
 }
 
-// RAM only, for trying values on the real arm.
-void ServoJoints::tuneDither(int n, float deg) { dither_[n] = constrain(deg, 0.0f, 1.0f); }
-
-void ServoJoints::tuneLead(int n, float deg) { deadband_[n] = constrain(deg, 0.0f, 2.0f); }
-
-void ServoJoints::printTune() const {
-  Serial.print("tune DITHER");
-  for (float d : dither_) {
-    Serial.printf(" %.2f", d);
-  }
-  Serial.print("  LEAD");
-  for (float d : deadband_) {
-    Serial.printf(" %.2f", d);
-  }
-  Serial.print("\r\n");
-}
-
 void ServoJoints::printLimits(int n) const {
   Serial.printf("  S%d <deg>   %s %.1f to %.1f\r\n", n, kServoCfg[n].name, minDeg_[n], maxDeg_[n]);
 }
@@ -239,7 +222,6 @@ void ServoJoints::stop() {
     }
     joint.target = joint.angle;
     if (joint.powered) {
-      write(i, joint.angle);  // drop the lead / dither of the last moving pulse
       save(i);
     }
   }
@@ -396,16 +378,8 @@ void ServoJoints::setCarry(bool on) {
 
 void ServoJoints::write(int n, float deg, float extra) {
   const ServoConfig &cfg = kServoCfg[n];
-  Joint &joint = joints_[n];
-  joint.angle = deg;
-  if (joint.vel != 0) {  // moving: a small alternating push keeps gears and pot from sticking
-    joint.ditherUp = !joint.ditherUp;
-    float share = constrain((kDitherZeroVel - fabsf(joint.vel)) / (kDitherZeroVel - kDitherFullVel), 0.0f, 1.0f);
-    extra += (joint.ditherUp ? dither_[n] : -dither_[n]) * share;
-  }
-  // The extra never pushes past a joint limit (an angle already outside is left as it is).
-  float out = constrain(deg + extra, min(deg, minDeg_[n]), max(deg, maxDeg_[n]));
-  float us = armmath::servoPulseUs(constrain(out, 0.0f, 180.0f), cfg.minUs, cfg.maxUs);
+  joints_[n].angle = deg;
+  float us = armmath::servoPulseUs(constrain(deg + extra, 0.0f, 180.0f), cfg.minUs, cfg.maxUs);
   ledcWrite(cfg.pin, armmath::pulseToDuty(us, kPwmHz, kPwmBits));
 }
 

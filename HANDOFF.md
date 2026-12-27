@@ -21,6 +21,7 @@
 - **Xoay đế 72°:** Vinh **chưa quyết** có cần hay bấm bằng gì. Chưa làm gì cho tới khi Vinh chốt.
 - **Bản điều khiển trình duyệt** (`arm_control.html`, `arm_bridge.py`) đã xóa; chỉ dùng app Python.
 - **Không cần giả lập/test** trong repo lúc này.
+- **Bỏ phần chỉnh servo bằng camera (Vinh chốt 27/12):** không dùng dither, không tăng `DB`. Ưu tiên điều khiển tay cầm trên nền hiệu chỉnh góc thật chắc. Đừng thêm lại khi Vinh chưa đồng ý.
 - **Sửa app xong thì mở luôn bản mới cho Vinh** (chốt 27/12), không hỏi lại: đóng app cũ, mở `tools/arm_app.py --port COM4 --open <phần mới>`, và trên app phải có nút dẫn tới phần vừa thêm. Không tự bật TAY MASTER hay tự cho tay chạy.
 - **Context toàn dự án** (cơ khí, mạch, đề bài, brief báo cáo, ảnh) nằm ở `docs/context/`. Mục lục + bảng mâu thuẫn + lỗi code đã review: `docs/context/CONTEXT_INDEX.md`. Nguồn chuẩn theo chủ đề: nối chân → `MACH_DIEN_NOI_CHAN.md`; cơ khí/kế hoạch → `PROJECT_CONTEXT_ROBOT_ARM.md`; vật/khay → `DE_BAI_GAP_VAT.md`; báo cáo → `BRIEF_BAO_CAO_TINH_TOAN.md`. Chỗ context khác code: **code + mục 0 này đúng hơn**, trừ các mục ghi "CHƯA CHỐT" trong CONTEXT_INDEX mục 3 (hỏi Vinh).
 - **Cập nhật 19/12 — tay master ĐÃ IN, LẮP VÀ NỐI XONG** (Vinh): 5 chiết áp WH148 B10K trục 15 mm, công tắc gạt 3 chân trên hộp ở đế, header 1×8 ở vách bên hộp, cáp 8 sợi về mạch 2 (2 × ADS1115) trong hộp, 4 dây I2C sang ESP32. **Chưa cấp điện thử lần nào.** Trình tự bắt buộc: thử I2C chỉ với USB (việc 6, mục 7) → đạt rồi mới cắm 12 V. STL và script Fusion: `D:\Robot arm\in master\`, `docs/context/hinh/src/fusion_mimic_v4.py`.
@@ -84,7 +85,7 @@
 - Dừng: `X` · `OFF [n]`
 - Đọc: `P` · `?`
 - Đế: `Z` · `BSPEED` · `BSCALE` · `BFIX c r`
-- Servo: `LIM n a b` · `SETHOME [n d]` · `SETREACH [n d]` · `DB [n] d` · `TUNE [DITHER|LEAD n d]` (thử, không lưu)
+- Servo: `LIM n a b` · `SETHOME [n d]` · `SETREACH [n d]` · `DB [n] d`
 
 **Nguyên tắc an toàn (giữ nguyên):**
 - Servo không nhận xung cho tới lệnh đầu tiên.
@@ -186,7 +187,7 @@
 - **Servo cổ tay mới:** chưa làm bước ①② hiệu chỉnh trong ô đổi servo (`upright.wrist` vẫn 47,3).
 - **Phần cứng chưa xong từ trước:**
   - Dây van và diode bảo vệ.
-  - Vai/khuỷu có rơ khoảng 5°. `DB` S0/S1 đã tăng lên 1,2 (25/12); còn lại là siết cơ khí.
+  - Vai/khuỷu có rơ khoảng 5°. `DB` về lại 0,40 / 0,65 / 0,30 (27/12); còn lại là siết cơ khí.
 - **Tài liệu cũ:** `schematics/` vẫn vẽ AS5600.
 - **Chưa có test trong repo** (đã chốt: chưa cần).
 
@@ -362,6 +363,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+- 2026-12-27 — coder — Vinh: lái tay cầm bị giật từ sau đợt chỉnh bằng camera, thay servo vẫn giật → **gỡ hết phần đó**: 4 file firmware (`config.h`, `servo_joints.*`, `console.cpp`) về đúng `aad786d` (bỏ dither, lệnh `TUNE`, và 2 thứ đi kèm: bỏ bù xung khi DỪNG, chặn phần bù ở `LIM`); board `DB` = 0,40 0,65 0,30 0,25; `pad.wrist_lag_ms` = 90. **Đã nạp, đọc lại đúng; chưa chạy thử trên tay thật.** Các dòng 25/12 bên dưới về `kDitherDeg` / `DB` 1,2 không còn hiệu lực. `tools/shake_cam.py` giữ lại (chỉ xem)
 - 2026-12-27 — coder — Vinh: hình đo ① luôn vẽ điện thoại ở cạnh ngoài (bên trái) tay trên, vì bên trong không đo được
 - 2026-12-27 — coder — Nút **"Hiệu chỉnh góc"** ở đầu app: mở thẻ và kéo trang tới đó; thêm tham số `--open calib`
 - 2026-12-27 — coder — Vinh: đổi chỗ servo J4 ↔ J5, cần hiệu chỉnh lại với **nhiều hơn 4 tư thế** → thẻ "Hiệu chỉnh góc đầy đủ" thay thẻ A–D cũ (thẻ cũ chỉ sửa cổ tay). Lý do: số đo A–D ngày 27/12 cho thấy **vai/khuỷu cũng lệch**, đầu hút thật thấp hơn app tính 13–37 mm tùy tầm với (có thể góp phần làm đường lên/xuống bị xiên; chưa chứng minh). Có hình chỉ chỗ áp điện thoại, đo độ rơ J4, báo dòng cần đo lại, chặn sai dấu và khi thước không khớp. Số đo A–D cũ được nhập sẵn. Thử: 9 test mới + app thật với board giả lập có lỗi biết trước (sai vị trí cổ tay 16,6 → 1,1 mm). **Chưa chạy trên tay thật**
