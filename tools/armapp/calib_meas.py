@@ -112,7 +112,7 @@ class Figure(BoxView):
             L = math.hypot(d.x(), d.y()) or 1.0
             u = QPointF(d.x() / L, d.y() / L)
             n = QPointF(u.y(), -u.x())  # the side the phone lies on
-            if n.y() > 0 and key != "tool":
+            if (n.x() > 0 if key == "up" else n.y() > 0):  # upper arm: always the outer (left) edge, the inside is blocked
                 n = -n
             if key == "tool":
                 n = QPointF(1, 0) if abs(u.y()) > 0.5 else QPointF(0, -1)
@@ -148,7 +148,7 @@ class Figure(BoxView):
         p.drawLine(QPointF(x - 7, P[3].y()), QPointF(x + 7, P[3].y()))
         text(QPointF(x + 9, (365 + P[3].y()) / 2 + 5), "④", "warn" if on else "muted", 19 if on else 15, on)
         text(QPointF(10, 20), self.title, "text", 14.5, True)
-        text(QPointF(10, 40), {"up": "① Áp cạnh dài điện thoại dọc theo tay trên (tâm J2 → tâm J3)",
+        text(QPointF(10, 40), {"up": "① Áp cạnh dài điện thoại vào cạnh NGOÀI (bên trái) của tay trên, dọc J2 → J3",
                                "fore": "② Áp cạnh dài điện thoại dọc theo cẳng tay (tâm J3 → tâm J4)",
                                "tool": "③ Áp cạnh dài điện thoại vào thân đầu hút",
                                "h": "④ Thước dựng đứng: mặt bàn đặt đế → mặt dưới giác hút"}[self.active], "muted", 13)
