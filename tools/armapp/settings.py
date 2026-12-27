@@ -14,6 +14,7 @@ DEFAULTS = {
     "upright": dict(DEFAULT_UPRIGHT),  # servo angles of the upright pose (from SETHOME/SETREACH)
     "trim": {},                        # wrist correction found by eye
     "wrist_cal": [],                   # [[a1+a2, wrist trim], ...]: the same, per pose (interpolated)
+    "scale": {},                       # servo deg per real deg, per joint (full calibration; missing = 1)
     "flip": {"shoulder": True},        # joints whose servo turns opposite to the drawing
     "tool_mode": "180",                # "180" down, "90" flat, "keep", "free"
     "z_min": 50.0, "z_max": 220.0,     # working height band of the tool tip, mm

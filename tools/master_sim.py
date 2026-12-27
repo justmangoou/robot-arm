@@ -243,7 +243,8 @@ class Sim(QWidget):
         self.err_t = 0.0
         self.board = {}            # servo name -> (angle, lo, hi); "base" -> angle
         self.s = cfg.load()
-        self.cal = k.Calib(self.s["upright"], self.s["trim"], self.s["flip"], self.s.get("wrist_cal") or [])
+        self.cal = k.Calib(self.s["upright"], self.s["trim"], self.s["flip"], self.s.get("wrist_cal") or [],
+                           self.s.get("scale") or {})
         k.L4 = float(self.s.get("tool_len", k.L4))
         m = self.s.get("master") or {}
         self.unused = set(UNUSED)  # joints shown as not used; the arm app changes it with its J1 box

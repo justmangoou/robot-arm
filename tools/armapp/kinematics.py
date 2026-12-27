@@ -34,6 +34,12 @@ class Calib:
     # as the arm moves, so one trim is not right everywhere. Interpolated on a1+a2 (the direction
     # of the forearm), constant beyond the ends. Empty: the single trim["wrist"] is used.
     wrist_pts: list = field(default_factory=list)
+    # Servo degrees per real degree of the joint (missing = 1.0), measured by the full calibration
+    # (calib_fit.py): hobby servos turn a few percent more or less than told.
+    scale: dict = field(default_factory=dict)
+
+    def gain(self, name: str) -> float:
+        return self.scale.get(name, 1.0)
 
     def trim_at(self, a12: float | None) -> float:
         pts = self.wrist_pts
@@ -56,25 +62,25 @@ class Calib:
     def servos(self, q) -> list[float]:
         """Servo angles for arm tilts q (shoulder, elbow, wrist), with the pose's wrist trim."""
         a12 = q[0] + q[1]
-        return [self.ref(n, a12 if n == "wrist" else None) + q[i] * self.sign(n) for i, n in enumerate(ARM)]
+        return [self.ref(n, a12 if n == "wrist" else None) + q[i] * self.sign(n) * self.gain(n) for i, n in enumerate(ARM)]
 
     def tilts(self, servo) -> list[float]:
         """Arm tilts from servo angles (shoulder, elbow, wrist): the inverse of servos()."""
         a1 = self.tilt("shoulder", servo[0])
         a2 = self.tilt("elbow", servo[1])
-        return [a1, a2, (servo[2] - self.ref("wrist", a1 + a2)) * self.sign("wrist")]
+        return [a1, a2, (servo[2] - self.ref("wrist", a1 + a2)) * self.sign("wrist") / self.gain("wrist")]
 
     def sign(self, name: str) -> int:
         return -1 if self.flip.get(name) else 1
 
     def tilt(self, name: str, servo_deg: float) -> float:
-        return (servo_deg - self.ref(name)) * self.sign(name)
+        return (servo_deg - self.ref(name)) * self.sign(name) / self.gain(name)
 
     def servo_for(self, name: str, tilt: float) -> float:
-        return self.ref(name) + tilt * self.sign(name)
+        return self.ref(name) + tilt * self.sign(name) * self.gain(name)
 
     def tilt_range(self, name: str, lo: float, hi: float) -> tuple[float, float]:
-        s = self.sign(name)
+        s = self.sign(name) / self.gain(name)
         a, b = (lo - self.ref(name)) * s, (hi - self.ref(name)) * s
         return (min(a, b), max(a, b))
 

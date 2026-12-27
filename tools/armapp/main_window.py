@@ -330,7 +330,7 @@ class MainWindow(QMainWindow):
         self.s = cfg.load()
         k.L4 = float(self.s.get("tool_len", k.L4))  # gripper length is a setting, not code
         self.s.setdefault("wrist_cal", [])
-        self.cal = k.Calib(self.s["upright"], self.s["trim"], self.s["flip"], self.s["wrist_cal"])
+        self.cal = k.Calib(self.s["upright"], self.s["trim"], self.s["flip"], self.s["wrist_cal"], self.s["scale"])
         self.joints: dict[str, Joint] = {}
         self.connected = False
         self.arm_pending = None
@@ -448,7 +448,7 @@ class MainWindow(QMainWindow):
         right.addWidget(self._pump_card())
         right.addWidget(self._pad_card())
         self.calib_meas = CalibMeasure(self)
-        right.addWidget(self.calib_meas.card())
+        root.insertWidget(1, self.calib_meas.card())  # full width, under the base
         right.addWidget(self._log_card())
         right.addStretch(1)
         # master arm section on the same page, at the top, shown while master mode is on: its control
@@ -801,6 +801,7 @@ class MainWindow(QMainWindow):
         self.hop_ref = None  # z the slow in/out lift started from (None: not lifted since the last up/down)
         self.z_lock = None   # height preset the tip is held at (None: free)
         hs = []
+        self.height_spins = []
         for i, txt in enumerate(("Độ cao 1 (bấm cần trái)", "Độ cao 2 (bấm cần phải)")):
             sb = QSpinBox()
             sb.setRange(30, 250)
@@ -808,6 +809,7 @@ class MainWindow(QMainWindow):
             sb.setValue(int(self.s["heights"][i]))
             sb.setToolTip("Độ cao đầu hút so với mặt bàn đặt đế (số \"Cao\" trên hình)")
             sb.valueChanged.connect(lambda v, i=i: self._height_set(i, v))
+            self.height_spins.append(sb)
             hs += [label(txt), sb, 10]
         c.add(hrow(*hs))
         self.pad_mode_l = label("song song mặt đất", "good")
@@ -1842,7 +1844,7 @@ class MainWindow(QMainWindow):
         s = self.cal.sign("wrist")
         q = self.pose()
         pt = self._cal_point(q[0] + q[1])
-        nxt = round(pt[1] - (target - cur) * s, 2)
+        nxt = round(pt[1] - (target - cur) * s * self.cal.gain("wrist"), 2)
         if abs(nxt) > 15:
             QMessageBox.warning(self, "Wrist", f"Lệch {nxt:.1f}° là quá nhiều để bù. Kiểm tra lại Home hoặc chiều wrist.")
             self._cal_drop_unused(pt)
@@ -2037,7 +2039,7 @@ class MainWindow(QMainWindow):
     def new_reach(self, name, d):
         if name not in self.cal.upright:
             return
-        self.cal.upright[name] = d - 90 * self.cal.sign("shoulder") if name == "shoulder" else d
+        self.cal.upright[name] = d - 90 * self.cal.sign("shoulder") * self.cal.gain("shoulder") if name == "shoulder" else d
         cfg.save_app(self.s)
         self.ik("Đã lưu tư thế Vươn xa")
         self.draw()
@@ -2428,7 +2430,7 @@ class MainWindow(QMainWindow):
             if ok:
                 a["held"] = False
                 qs = self._pad_wrist_delay(a, q)  # before a["q"] moves on: the history starts there
-                a["qd"] = [(q[i] - a["q"][i]) / dt for i in range(3)] if dt > 0 else None
+                a["qd"] = [(q[i] - a["q"][i]) / dt * self.cal.gain(n) for i, n in enumerate(k.ARM)] if dt > 0 else None
                 a["q"], a["x"], a["z"], a["phi"] = q, gx, gz, phi  # the ideal line, so errors never add up
                 vel = self._servo_vel(a.get("sent", a["q"]), qs, dt)
                 a["sent"] = qs
@@ -2502,8 +2504,9 @@ class MainWindow(QMainWindow):
         if q is None or qx is None or qz is None:
             a["V"] = (vx, vz)
             return vx, vz
-        kx = [(b - c) / 0.5 for b, c in zip(qx, q)]  # deg of each joint per mm of tip motion
-        kz = [(b - c) / 0.5 for b, c in zip(qz, q)]
+        gain = [self.cal.gain(n) for n in k.ARM]
+        kx = [(b - c) / 0.5 * g for b, c, g in zip(qx, q, gain)]  # servo deg of each joint per mm of tip motion
+        kz = [(b - c) / 0.5 * g for b, c, g in zip(qz, q, gain)]
 
         def rates(X, Z):
             return [kx[i] * X + kz[i] * Z for i in range(3)]
@@ -2514,7 +2517,7 @@ class MainWindow(QMainWindow):
             if abs(r) > 1e-9:
                 # also under the per-tick joint step of _pad_arm_step (PAD_JOINT_SPEED): asking more
                 # makes that step fail mid-move, the arm brakes to 0 and starts again (a jerk)
-                cap = min(SYNC_VEL * SERVO_LIMITS[n][0] * carry, SYNC_STEP * PAD_JOINT_SPEED)
+                cap = min(SYNC_VEL * SERVO_LIMITS[n][0] * carry, SYNC_STEP * PAD_JOINT_SPEED * self.cal.gain(n))
                 s = min(s, cap / abs(r))
         vx, vz = vx * s, vz * s
         # before the acceleration limit below, so braking for a limit is as smooth as any other change
