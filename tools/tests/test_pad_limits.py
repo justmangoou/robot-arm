@@ -159,7 +159,7 @@ class PadLimits(unittest.TestCase):
     def test_j5_never_turns_back_after_letting_go(self):
         top, acc = m.SERVO_LIMITS["gripper"]
         for carry in (False, True):
-            for btn, way in (("rb", 1), ("lb", -1)):
+            for btn, way in (("rb", 1), ("lb", -1), ("right", 1), ("left", -1)):
                 for hold in (0.06, 0.2, 0.5, 1.0, 2.5):  # the longest one runs into the limit
                     self.assertIsNotNone(self.place(165, 90, carry))
                     lim = (top * 0.9, acc * 0.9) if carry else (top, acc)
@@ -184,6 +184,27 @@ class PadLimits(unittest.TestCase):
                     self.assertLess((max(p * way for p in path) - path[-1] * way), 0.1, msg)
                     released = path[round(hold / 0.02)]
                     self.assertLess(abs(path[-1] - released), 9.0, msg)
+
+    def test_dpad_turns_only_j5(self):
+        def send(*moves):
+            self.assertIsNotNone(self.place(165, 90, False))
+            return [c for _, new in self.drive([0] * 3, moves, False) for c in new]
+
+        with mock.patch.object(self.w, "_pad_trim_step") as trim, mock.patch.object(self.w, "go_safe") as safe:
+            for b in ("left", "right"):  # thumb slips onto "up" and lets go of the side first
+                got = send((0.1, dict(held={b}, pressed={b})), (0.1, dict(held={b, "up"}, pressed={"up"})),
+                           (0.1, dict(held={"up"}, pressed=set())), (0.4, {}))
+                self.assertTrue(got and all(c.startswith("JS * * *") for c in got), got)
+            self.assertTrue(all(c.args[0] == 0 and not c.args[1] for c in trim.call_args_list))
+            safe.assert_not_called()
+            trim.reset_mock()
+            send((0.02, dict(held={"up"}, pressed={"up"})), (0.1, {}))  # alone it still works
+            self.assertEqual(trim.call_args_list[0].args[:2], (1, True))
+            both = {"lb", "rb"}
+            self.assertEqual(send((0.02, dict(held=both | {"right"}, pressed={"right"})), (0.1, {})), [])
+            safe.assert_called_once()
+            self.assertIn("H", send((0.02, dict(held=both | {"left"}, pressed={"left"})), (0.1, {})))
+            self.w.at_home = False
 
 
 if __name__ == "__main__":

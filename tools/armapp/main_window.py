@@ -60,7 +60,7 @@ DROP_WRIST_LAG = 0        # RT drop: the wrist follows this many 20 ms ticks beh
 PAD_DROP = 18.0           # mm: RT drops the tip straight down this much, at the pad tip speed
 HEIGHT_OVER = 4.0         # mm: a height preset reached from below goes this much higher first
 HEIGHT_SPEED = 30.0       # mm/s: mean speed of a height-preset move
-SAFE_SPEED = 25.0       # deg/s: joint speed of the safe fold (D-pad left)
+SAFE_SPEED = 25.0       # deg/s: joint speed of the safe fold (LB + RB + D-pad right)
 PAD_TRIM_SPEED = 2.0    # deg/s: D-pad up/down held turns the tool to calibrate it
 PAD_TRIM_TAP = 0.1      # deg: one tap of D-pad up/down
 PAD_TRIM_REPEAT = 0.3   # s: held this long, the tool keeps turning at PAD_TRIM_SPEED
@@ -347,6 +347,7 @@ class MainWindow(QMainWindow):
         self.pad_base = None      # base target while the stick turns the base
         self.pad_j5 = None
         self.pad_j5_v = 0.0
+        self.pad_trim_block = False  # see _pad_tick
         self.carrying = False  # suction on (from the board's "suction on/off" reply)
         self.pad_last_send = 0.0
         self.pad_v = {"x": 0.0, "z": 0.0, "b": 0.0, "j5": 0.0, "phi": 0.0, "w": 0.0}  # eased stick speeds
@@ -354,7 +355,7 @@ class MainWindow(QMainWindow):
         self.trim_save = QTimer(self, singleShot=True, interval=800, timeout=self._trim_saved)
         self.pad_free = False   # RT toggles: False = tool kept parallel to the floor
         self.pad_rt_was = False
-        self.at_home = False      # D-pad left sent the arm Home: stick down then goes to the safe pose
+        self.at_home = False      # LB + RB + D-pad left sent the arm Home: stick down then goes to the safe pose
         self.pad_lifting = False  # Y/X lift running (or easing out)
         self.pad_lv = 0.0         # first easing stage of the Y/X lift speed
         self.pad_wrist = False  # RT toggles: left stick left/right turns only the wrist
@@ -693,7 +694,7 @@ class MainWindow(QMainWindow):
         safe.clicked.connect(self.go_safe)
         set_safe = self._np(button("Đặt vị trí an toàn = hiện tại",
                                    tip="Tư thế tay máy đang có (vai, khuỷu, cổ tay) trở thành vị trí an toàn: "
-                                       "D-pad → và nút Gập an toàn sẽ về thẳng đây"))
+                                       "LB + RB + D-pad → và nút Gập an toàn sẽ về thẳng đây"))
         set_safe.clicked.connect(self.set_safe_pose)
         c.add(hrow(stop, readp, safe, set_safe))
         self.lim_box = Collapsible("Giới hạn góc servo (lưu trong board)")
@@ -856,15 +857,15 @@ class MainWindow(QMainWindow):
             ("Cần trái ↔ / ↕", "đầu hút ra–vào / lên–xuống"),
             ("Cần phải ↔", "xoay đế J1"),
             ("RT (bấm)", "hạ xuống 18 mm thật nhanh (đầu hút vẫn song song)"),
-            ("LB / RB", "giữ: xoay J5 trái / phải · thả: dừng"),
+            ("D-pad ← / →", "giữ: xoay J5 trái / phải · thả: dừng (LB / RB cũng được)"),
             ("LT (giữ)", "chế độ chậm: mọi phần đi ở tốc độ chậm cố định để chỉnh tinh"),
             ("A / B", "hút / nhả"),
             ("Y (giữ)", "đi thẳng lên (đầu hút song song), thả là dừng"),
             ("X (giữ)", "từ từ đi thẳng xuống, thả là dừng"),
             ("D-pad ↑ / ↓", "chỉnh đầu hút thẳng đứng thật: ↑ chĩa ra, ↓ chĩa vào (bấm 0,1° · giữ 2°/s, tự lưu)"),
             ("Menu (≡)", "về vị trí ổn định (Mặc định)"),
-            ("D-pad →", "VỀ VỊ TRÍ AN TOÀN (cả khi tay bị kẹt duỗi thẳng)"),
-            ("D-pad ←", "về Home (dựng đứng) · sau đó vẩy cần trái xuống = về vị trí an toàn"),
+            ("LB + RB + D-pad →", "VỀ VỊ TRÍ AN TOÀN (cả khi tay bị kẹt duỗi thẳng)"),
+            ("LB + RB + D-pad ←", "về Home (dựng đứng) · sau đó vẩy cần trái xuống = về vị trí an toàn"),
             ("Bấm cần trái / phải", "độ cao 1 / độ cao 2: đi thẳng lên/xuống tới đó rồi giữ độ cao khi ra/vào"),
             ("View (⧉)", "DỪNG tất cả"),
         ]
@@ -877,7 +878,7 @@ class MainWindow(QMainWindow):
         gw.setLayout(grid)
         c.add(gw)
         c.add(label("Khi bật TAY MASTER: tay master lái vai / khuỷu / cổ tay; tay cầm chỉ còn cần phải (đế), "
-                    "LB / RB (J5), A / B (hút / nhả), LT (chậm), View (DỪNG, tắt tay master).", "note", wrap=True))
+                    "D-pad ← / → hoặc LB / RB (J5), A / B (hút / nhả), LT (chậm), View (DỪNG, tắt tay master).", "note", wrap=True))
         c.add(label("Tay cầm PS4 cũng dùng được khi không cắm Xbox (cắm cả hai thì Xbox được ưu tiên): "
                     "✕ = A, ○ = B, □ = X, △ = Y, L1 / R1 = LB / RB, L2 / R2 = LT / RT, "
                     "SHARE = View, OPTIONS = Menu.", "note", wrap=True))
@@ -1815,18 +1816,18 @@ class MainWindow(QMainWindow):
         step()
 
     def set_safe_pose(self):
-        """The arm's pose now (servo angles) becomes the safe pose that D-pad left goes to."""
+        """The arm's pose now (servo angles) becomes the safe pose that LB + RB + D-pad right goes to."""
         if not self.ready():
             return
         sv = [round(self.angle_of(n), 1) for n in k.ARM]
         p = k.chain(*self.pose())[3]
         if not self.confirm(f"Lấy tư thế hiện tại làm vị trí an toàn?\n(vai {sv[0]}°, khuỷu {sv[1]}°, cổ tay "
                             f"{sv[2]}° · đầu hút cao {p[1]:.0f} mm, tầm với {p[0]:.0f} mm)\n"
-                            "D-pad → và nút Gập an toàn sẽ về thẳng đây."):
+                            "LB + RB + D-pad → và nút Gập an toàn sẽ về thẳng đây."):
             return
         self.s["safe_pose"] = sv
         cfg.save_app(self.s)
-        self.ik(f"Đã lưu vị trí an toàn: cao {p[1]:.0f} mm, tầm với {p[0]:.0f} mm (D-pad → về đây)")
+        self.ik(f"Đã lưu vị trí an toàn: cao {p[1]:.0f} mm, tầm với {p[0]:.0f} mm (LB + RB + D-pad → về đây)")
 
     def _default_reach_changed(self, v):
         self._set("default_reach", v)
@@ -2189,9 +2190,10 @@ class MainWindow(QMainWindow):
         if "start" in p:  # Menu: the stable pose (tool parallel to the floor, high up)
             self._pad_finish(send_final=False)
             self.go_default()
-        if "right" in p:  # D-pad right: to the safe pose (also gets a stuck, stretched arm back)
+        both = {"lb", "rb"} <= st.held  # LB + RB held together: D-pad left/right = Home / safe pose
+        if both and "right" in p:  # to the safe pose (also gets a stuck, stretched arm back)
             self.go_safe()
-        if "left" in p:  # D-pad left: Home (arm straight up)
+        if both and "left" in p:  # Home (arm straight up)
             self._pad_finish(send_final=False)
             self.send("H")
             self.at_home = True
@@ -2205,8 +2207,15 @@ class MainWindow(QMainWindow):
         self.pad_rt_was = rt_down
 
         busy = self.drag_mode is not None or self.lift_timer is not None
-        trim_dir = ("up" in st.held) - ("down" in st.held)
-        self._pad_trim_step(0 if busy else trim_dir, "up" in st.pressed or "down" in st.pressed, dt)
+        # Turning J5 with the D-pad, a thumb easily touches up/down too: that must not turn (and
+        # save) the tool calibration, so up/down is dead until the whole D-pad has been let go.
+        if st.held & {"left", "right"}:
+            self.pad_trim_block = True
+        elif not st.held & {"up", "down"}:
+            self.pad_trim_block = False
+        block = busy or self.pad_trim_block
+        trim_dir = 0 if block else ("up" in st.held) - ("down" in st.held)
+        self._pad_trim_step(trim_dir, not block and bool(st.pressed & {"up", "down"}), dt)
         # Fast by default; LT held = each part at its own fixed slow speed (PAD_SLOW) for fine work.
         slow = st.lt > 0.3
         lvl = "CHẬM (LT)" if slow else "nhanh"
@@ -2217,7 +2226,7 @@ class MainWindow(QMainWindow):
             "x": gp.expo(st.lx, PAD_EXPO) * tip,
             "z": gp.expo(st.ly, PAD_EXPO) * tip,
             "b": gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
-            "j5": (("rb" in st.held) - ("lb" in st.held)) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
+            "j5": self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
             # free mode: right stick up turns the tool towards forward (smaller direction angle)
             "phi": -gp.expo(st.ry) * (PAD_SLOW["phi"] if slow else PAD_TOOL_SPEED) if self.pad_free else 0.0,
         }
@@ -2286,9 +2295,9 @@ class MainWindow(QMainWindow):
 
     def _pad_with_master(self, st, dt):
         """Master mode: the master arm drives shoulder/elbow/wrist (and the base / J5 if switched on in
-        MASTER). The pad keeps what does not fight it: right stick = base, LB/RB = J5 (each only while
+        MASTER). The pad keeps what does not fight it: right stick = base, D-pad left/right or LB/RB = J5 (each only while
         the master does not drive it), A/B = suck/release, LT = slow, View = STOP (ends master mode).
-        Everything that moves the arm itself (left stick, Y/X, RT, D-pad, Menu, stick clicks) is ignored."""
+        Everything that moves the arm itself (left stick, Y/X, RT, D-pad up/down, Menu, stick clicks) is ignored."""
         p = st.pressed
         if "back" in p:
             self.stop_all()
@@ -2306,7 +2315,7 @@ class MainWindow(QMainWindow):
         raw = {
             "b": 0.0 if "base" in use else gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
             "j5": 0.0 if "gripper" in use else
-            (("rb" in st.held) - ("lb" in st.held)) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
+            self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self.s["pad"]["j5_speed"]),
         }
         if self.carrying:
             raw["b"] *= CARRY_BASE
@@ -2757,8 +2766,17 @@ class MainWindow(QMainWindow):
             j.pending = round(j.clamp(self.pad_base + vb * PAD_BASE_LEAD), 1)
             self.flush(j)
 
+    @staticmethod
+    def _pad_j5_dir(st):
+        """D-pad left/right or LB/RB: -1, 0 or 1. LB + RB together is the Home / safe pose key."""
+        h = st.held
+        if {"lb", "rb"} <= h:
+            return 0
+        d = ("right" in h) - ("left" in h) + ("rb" in h) - ("lb" in h)
+        return max(-1, min(1, d))
+
     def _pad_j5_step(self, want, dt):
-        """LB/RB held: J5 turns at `want` deg/s (servo degrees), streamed like the wrist in RT mode.
+        """D-pad left/right (or LB/RB) held: J5 turns at `want` deg/s (servo degrees), streamed like the wrist in RT mode.
         Its speed goes up and down in a straight line, always slower than the board can follow: so
         the board never runs past the last angle and turns back (27/12: 12 deg too far, then back).
         Own send timer, so it also moves while the arm streams."""
