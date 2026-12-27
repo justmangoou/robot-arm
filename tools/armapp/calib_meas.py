@@ -306,6 +306,13 @@ class CalibMeasure:
             self.plan.append({"name": "J4-rơ", "desc": "như J4-3 nhưng tới từ phía kia, chỉ cần đo ③", "kind": "j4back",
                               "servo": [sv[0], sv[1], mid]})
 
+    def joints_changed(self):
+        """The board has told its joints / limits: the poses to measure depend on them."""
+        if self.box.btn.isChecked() and self.w.arm_ready():
+            if not self.plan:
+                self.cur = None  # opened before the board answered: start at the first pose to measure
+            self.refresh()
+
     def refresh(self):
         self._make_plan()
         self.order = [p["name"] for p in self.plan] + [r["name"] for r in self.rows if not self._planned(r["name"])]
@@ -313,6 +320,7 @@ class CalibMeasure:
             self.cur = next((n for n in self.order if not self._done(n)), self.order[0] if self.order else None)
         redo = self.redo
         self.table.setRowCount(len(self.order))
+        self.table.setMinimumHeight(min(620, 34 + 31 * max(4, len(self.order))))
         for i, n in enumerate(self.order):
             r, p = self._row(n), self._planned(n)
             desc = (r or p).get("desc", "")

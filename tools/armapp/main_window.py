@@ -407,13 +407,17 @@ class MainWindow(QMainWindow):
         head.layout().setContentsMargins(16, 10, 16, 6)
         head.layout().addSpacing(16)
         head.layout().addWidget(self.mode_btn)
+        self.calib_btn = button("Hiệu chỉnh góc", "primary", tip="Mở bảng đo và hiệu chỉnh vai, khuỷu, J4 (kéo trang tới đó)")
+        self.calib_btn.clicked.connect(lambda: self.show_section("calib"))
+        head.layout().addSpacing(8)
+        head.layout().addWidget(self.calib_btn)
         head.layout().addStretch(1)
         head.layout().addWidget(self.pad_label)
         head.layout().addSpacing(16)
         head.layout().addWidget(self.status)
         outer.addWidget(head)
 
-        scroll = QScrollArea()
+        scroll = self.scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         outer.addWidget(scroll, 1)
         page = QWidget()
@@ -448,7 +452,8 @@ class MainWindow(QMainWindow):
         right.addWidget(self._pump_card())
         right.addWidget(self._pad_card())
         self.calib_meas = CalibMeasure(self)
-        root.insertWidget(1, self.calib_meas.card())  # full width, under the base
+        self.calib_card = self.calib_meas.card()
+        root.insertWidget(1, self.calib_card)  # full width, under the base
         right.addWidget(self._log_card())
         right.addStretch(1)
         # master arm section on the same page, at the top, shown while master mode is on: its control
@@ -466,6 +471,13 @@ class MainWindow(QMainWindow):
         for w in page.findChildren(QComboBox) + page.findChildren(QAbstractSpinBox):
             w.setFocusPolicy(Qt.StrongFocus)
             w.installEventFilter(self._no_wheel)
+
+    def show_section(self, name):
+        """Open a part of the page and scroll it to the top (header button, --open <name>)."""
+        card, box = {"calib": (self.calib_card, self.calib_meas.box)}[name]
+        box.btn.setChecked(True)
+        # after the layout has settled: the card has just grown
+        QTimer.singleShot(150, lambda: self.scroll.verticalScrollBar().setValue(max(0, card.y() - 8)))
 
     def _np(self, w):
         self.needs_port.append(w)
@@ -1148,6 +1160,7 @@ class MainWindow(QMainWindow):
         self.render_sliders()
         self.render_limits()
         self.draw_workspace()
+        self.calib_meas.joints_changed()
 
     def render_sliders(self):
         for box in (self.slider_box, self.base_box):
@@ -2739,6 +2752,7 @@ def main(argv=None):
 
     ap = argparse.ArgumentParser(description="Robot arm control")
     ap.add_argument("--port", help="serial port, e.g. COM4 (default: find the ESP32-C3)")
+    ap.add_argument("--open", choices=["calib"], help="open this part of the page at start")
     ap.add_argument("--screenshot", help="render the window to this PNG and exit (no board)")
     args = ap.parse_args(argv)
     app = QApplication(sys.argv[:1])
@@ -2754,6 +2768,8 @@ def main(argv=None):
         win.grab().save(args.screenshot)
         return 0
     win.showMaximized()
+    if args.open:
+        win.show_section(args.open)
     return app.exec()
 
 
