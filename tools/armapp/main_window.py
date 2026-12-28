@@ -829,7 +829,7 @@ class MainWindow(QMainWindow):
             hs += [label(txt), sb, 10]
         c.add(hrow(*hs))
         self.pad_mode_l = label("song song mặt đất", "good")
-        c.add(hrow(label("Chế độ:"), self.pad_mode_l, label("(bấm RT để đổi)", "note")))
+        c.add(hrow(label("Chế độ:"), self.pad_mode_l, label("(D-pad ↑ / ↓: xoay riêng J4 · bấm cả hai cần: về song song)", "note")))
         tip = ("Khi đi chậm, servo chỉ nhúc nhích khi lệch quá vùng chết của nó, nên các khớp "
                                  "chạy giật từng nấc, khớp này rồi mới tới khớp kia. Bù này cho xung servo đi trước "
                                  "một chút theo hướng đang chạy để servo bám theo ngay. Bỏ khi dừng: tay máy không "
@@ -858,7 +858,7 @@ class MainWindow(QMainWindow):
         rows = [
             ("Cần trái ↔ / ↕", "đầu hút ra–vào / lên–xuống"),
             ("Cần phải ↔", "xoay đế J1"),
-            ("RT (bấm)", "hạ xuống 18 mm thật nhanh (đầu hút vẫn song song)"),
+            ("RT (bấm)", "hạ xuống 18 mm thật nhanh (giữ nguyên góc đầu hút)"),
             ("D-pad ← / →", "giữ: xoay J5 trái / phải · thả: dừng (LB / RB cũng được)"),
             ("LT (giữ)", "chế độ chậm: mọi phần đi ở tốc độ chậm cố định để chỉnh tinh"),
             ("A / B", "hút / nhả"),
@@ -2294,6 +2294,7 @@ class MainWindow(QMainWindow):
         t = "J4 chỉnh tay · bấm để về SONG SONG" if self.pad_free else "Đầu hút: SONG SONG"
         if self.par_btn.text() != t:
             self.par_btn.setText(t)
+            self.pad_mode_l.setText("J4 chỉnh tay" if self.pad_free else "song song mặt đất")
 
     def _hold_phi(self, q):
         """Tool direction the pad's straight moves keep: the chosen one (parallel), or in free mode
