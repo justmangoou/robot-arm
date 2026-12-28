@@ -208,7 +208,7 @@ class PadLimits(unittest.TestCase):
 
         with mock.patch.object(self.w, "go_safe") as safe:
             for b in ("left", "right"):  # thumb slips onto "up" and lets go of the side first
-                got = send((0.1, dict(held={b}, pressed={b})), (0.1, dict(held={b, "up"}, pressed={"up"})),
+                got = send((0.2, dict(held={b}, pressed={b})), (0.1, dict(held={b, "up"}, pressed={"up"})),
                            (0.1, dict(held={"up"}, pressed=set())), (0.4, {}))
                 self.assertTrue(got and all(c.startswith("JS * * *") for c in got), got)
             safe.assert_not_called()
@@ -246,6 +246,21 @@ class PadLimits(unittest.TestCase):
             for stick in (dict(lx=0.6), dict(ly=0.6), dict(lx=-0.6)):  # the arm moves on with that angle
                 self.assertTrue(self.go((0.3, stick), (0.4, {}), start=False))
                 self.assertAlmostEqual(k.tool_dir(w.pose()), lean, delta=0.2)
+
+    def test_diagonal_press_turns_j4_not_j5(self):
+        for b in ("up", "down"):
+            for side in ("left", "right"):
+                both = dict(held={b, side})
+                for moves in (((0.5, both), (0.6, {})),                                   # together
+                              ((0.1, dict(held={b})), (0.4, both), (0.1, dict(held={side})), (0.6, {}))):
+                    got = self.go(*moves)
+                    self.assertTrue(got and all(len(c.split()) == 4 for c in got), (b, side, got))
+                got = self.go((0.06, dict(held={side})), (0.5, both), (0.6, {}))  # side first by a moment
+                self.assertGreater(sum(len(c.split()) == 4 for c in got), 20)
+                j5 = [float(c.split()[4].split(":")[0]) for c in got if len(c.split()) == 5]
+                self.assertLess(max(j5) - min(j5), 2.0)
+                got = self.go((0.3, dict(held={side})), (0.4, both), (0.6, {}))  # J5 running: a late slip
+                self.assertTrue(all(len(c.split()) == 5 for c in got), got)
 
     def test_j4_never_turns_back(self):
         top, acc = m.SERVO_LIMITS["wrist"]

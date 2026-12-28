@@ -50,6 +50,7 @@ CAL_NEAR = 8.0          # deg of forearm direction: calibrating this close to a 
 PAD_LIFT_UP, PAD_LIFT_DOWN = 30.0, 20.0  # mm/s: Y held goes up, X held comes down (slow and smooth)
 PAD_LIFT_IN, PAD_LIFT_OUT = 0.15, 0.06    # s: Y/X speed eases in and out through two such stages (S-curve)
 # LT held: fixed slow speeds (tip mm/s, base/J4/J5 deg/s, Y/X mm/s)
+PAD_AXIS_S = 0.10       # s: D-pad pressed diagonally: up/down wins if it joins left/right this soon
 PAD_WRIST_SPEED = 30.0  # deg/s: D-pad up/down turns only J4
 PAD_SLOW = {"wrist": 10.0, "tip": 15.0, "base": 8.0, "j5": 10.0, "lift_up": 10.0, "lift_down": 8.0}
 PAD_HOP_SPEED = 80.0      # mm/s: the slow-mode in/out lift (hop_mm) is done this fast
@@ -342,7 +343,7 @@ class MainWindow(QMainWindow):
         self.pad_base = None      # base target while the stick turns the base
         self.pad_j5 = None
         self.pad_j5_v = 0.0
-        self.pad_ud_block = False  # see _pad_tick
+        self.pad_axis, self.pad_axis_t = None, 0.0  # D-pad: "ud" (J4) or "lr" (J5), see _pad_tick
         self.carrying = False  # suction on (from the board's "suction on/off" reply)
         self.pad_last_send = 0.0
         self.pad_v = {"x": 0.0, "z": 0.0, "b": 0.0, "j5": 0.0}  # eased stick speeds
@@ -2161,13 +2162,17 @@ class MainWindow(QMainWindow):
         self.pad_rt_was = rt_down
 
         busy = self.drag_mode is not None or self.lift_timer is not None
-        # Turning J5 with the D-pad, a thumb easily touches up/down too: that must not turn J4, so
-        # up/down is dead until the whole D-pad has been let go.
-        if st.held & {"left", "right"}:
-            self.pad_ud_block = True
-        elif not st.held & {"up", "down"}:
-            self.pad_ud_block = False
-        j4 = 0 if busy or self.pad_ud_block else ("up" in st.held) - ("down" in st.held)
+        # The D-pad turns one joint per press: up/down = J4, left/right = J5. A thumb often presses it
+        # diagonally: up/down wins if both come (nearly) together (28/12: "down" turned J5 instead);
+        # later slips onto the other pair are ignored until the whole D-pad has been let go.
+        ud = st.held & {"up", "down"}
+        if not st.held & {"up", "down", "left", "right"}:
+            self.pad_axis = None
+        elif self.pad_axis is None:
+            self.pad_axis, self.pad_axis_t = "ud" if ud else "lr", now
+        elif self.pad_axis == "lr" and ud and now - self.pad_axis_t < PAD_AXIS_S:
+            self.pad_axis = "ud"
+        j4 = 0 if busy or both or self.pad_axis != "ud" else ("up" in st.held) - ("down" in st.held)
         if busy:
             self.pad_realign = False
         # Fast by default; LT held = each part at its own fixed slow speed (PAD_SLOW) for fine work.
@@ -2180,7 +2185,7 @@ class MainWindow(QMainWindow):
             "x": gp.expo(st.lx, PAD_EXPO) * tip,
             "z": gp.expo(st.ly, PAD_EXPO) * tip,
             "b": gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
-            "j5": self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self._j5_speed()),
+            "j5": self._pad_j5_dir(st.held - {"left", "right"} if self.pad_axis == "ud" else st.held) * (PAD_SLOW["j5"] if slow else self._j5_speed()),
         }
         # Y held: straight up; X held: slowly straight down (tool parallel). Let go: stops.
         lift = ("y" in st.held) - ("x" in st.held)
@@ -2262,7 +2267,7 @@ class MainWindow(QMainWindow):
         raw = {
             "b": 0.0 if "base" in use else gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
             "j5": 0.0 if "gripper" in use else
-            self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self._j5_speed()),
+            self._pad_j5_dir(st.held) * (PAD_SLOW["j5"] if slow else self._j5_speed()),
         }
         a_in = 1 - math.exp(-dt / PAD_SMOOTH)
         a_out = 1 - math.exp(-dt / PAD_BRAKE)
@@ -2776,9 +2781,8 @@ class MainWindow(QMainWindow):
             self.flush(j)
 
     @staticmethod
-    def _pad_j5_dir(st):
+    def _pad_j5_dir(h):
         """D-pad left/right or LB/RB: -1, 0 or 1. LB + RB together is the Home / safe pose key."""
-        h = st.held
         if {"lb", "rb"} <= h:
             return 0
         d = ("right" in h) - ("left" in h) + ("rb" in h) - ("lb" in h)
