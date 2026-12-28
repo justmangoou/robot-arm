@@ -206,21 +206,93 @@ class PadLimits(unittest.TestCase):
             self.assertIsNotNone(self.place(165, 90, False))
             return [c for _, new in self.drive([0] * 3, moves, False) for c in new]
 
-        with mock.patch.object(self.w, "_pad_trim_step") as trim, mock.patch.object(self.w, "go_safe") as safe:
+        with mock.patch.object(self.w, "go_safe") as safe:
             for b in ("left", "right"):  # thumb slips onto "up" and lets go of the side first
                 got = send((0.1, dict(held={b}, pressed={b})), (0.1, dict(held={b, "up"}, pressed={"up"})),
                            (0.1, dict(held={"up"}, pressed=set())), (0.4, {}))
                 self.assertTrue(got and all(c.startswith("JS * * *") for c in got), got)
-            self.assertTrue(all(c.args[0] == 0 and not c.args[1] for c in trim.call_args_list))
             safe.assert_not_called()
-            trim.reset_mock()
-            send((0.02, dict(held={"up"}, pressed={"up"})), (0.1, {}))  # alone it still works
-            self.assertEqual(trim.call_args_list[0].args[:2], (1, True))
             both = {"lb", "rb"}
             self.assertEqual(send((0.02, dict(held=both | {"right"}, pressed={"right"})), (0.1, {})), [])
             safe.assert_called_once()
             self.assertIn("H", send((0.02, dict(held=both | {"left"}, pressed={"left"})), (0.1, {})))
             self.w.at_home = False
+
+    # ---- D-pad up / down: J4 alone; both stick clicks: parallel again ----
+
+    def go(self, *moves, start=True, x=165, z=90):
+        if start:
+            self.w.pad_free = False
+            for _ in self.drive([0] * 3, ((0.5, {}),), False):
+                pass
+            self.assertIsNotNone(self.place(x, z, False))
+        return [c for _, new in self.drive([0] * 3, moves, False) for c in new]
+
+    def test_dpad_up_down_turns_only_j4_and_stays(self):
+        w = self.w
+        for b, way in (("up", 1), ("down", -1)):
+            self.go((0.02, {}))
+            tip0, s0 = k.chain(*w.pose())[3], w.cal.servos(w.pose())
+            got = self.go((0.5, dict(held={b})), (0.6, {}), start=False)
+            self.assertTrue(got and all(c.startswith("JS * * ") and len(c.split()) == 4 for c in got), got)
+            self.assertTrue(got[-1].endswith(":0"))
+            q = w.pose()
+            self.assertGreater((k.chain(*q)[3][0] - tip0[0]) * way, 10.0)  # up = away from the base
+            self.assertAlmostEqual(w.cal.servos(q)[0], s0[0], delta=0.02)
+            self.assertTrue(w.pad_free)
+            self.assertIn("J4", w.par_btn.text())
+            lean = k.tool_dir(q)
+            self.assertGreater(abs(lean - 180), 8)
+            for stick in (dict(lx=0.6), dict(ly=0.6), dict(lx=-0.6)):  # the arm moves on with that angle
+                self.assertTrue(self.go((0.3, stick), (0.4, {}), start=False))
+                self.assertAlmostEqual(k.tool_dir(w.pose()), lean, delta=0.2)
+
+    def test_j4_never_turns_back(self):
+        top, acc = m.SERVO_LIMITS["wrist"]
+        for b in ("up", "down"):
+            for hold in (0.06, 0.3, 1.0, 4.0):
+                self.go((0.02, {}))
+                s0 = pos = tgt = self.w.cal.servos(self.w.pose())[2]
+                vel = ff = 0.0
+                path = [pos]
+                for _, new in self.drive([0] * 3, ((hold, dict(held={b})), (0.8, {})), False):
+                    for c in new:
+                        tgt, ff = map(float, c.split()[3].split(":"))
+                    want = max(-top, min(top, ff + (tgt - pos) / 0.1))
+                    vel += max(-acc * 0.02, min(acc * 0.02, want - vel))
+                    n = pos + vel * 0.02
+                    if ff == 0 and (n - tgt) * (tgt - pos) > 0:
+                        n, vel = tgt, 0.0
+                    pos = n
+                    path.append(pos)
+                    self.assertGreaterEqual(k.chain(*self.w.pose())[3][1], self.w.z_band()[0] - 0.5)
+                way = 1 if path[-1] > s0 else -1
+                back = max((a - c) * way for a, c in zip(path, path[1:]))
+                self.assertLess(back, 0.05, (b, hold))
+
+    def test_both_clicks_back_to_parallel(self):
+        w = self.w
+        for b in ("up", "down"):
+            self.go((0.6, dict(held={b})), (0.5, {}))
+            tip = k.chain(*w.pose())[3]
+            with mock.patch.object(w, "go_height") as h:
+                got = self.go((0.06, dict(held={"ls"}, pressed={"ls"})), (0.1, dict(held={"ls", "rs"})),
+                              (0.06, dict(held={"rs"})), (4.0, {}), start=False)
+                h.assert_not_called()
+            self.assertFalse(w.pad_free or w.pad_realign)
+            self.assertAlmostEqual(k.tool_dir(w.pose()), 180, delta=0.1)
+            self.assertLess(max(abs(a - c) for a, c in zip(tip, k.chain(*w.pose())[3])), 1.0, b)
+            self.assertTrue(got)
+            self.assertEqual(self.go((0.5, {}), start=False), [])  # and then it is quiet
+            self.assertIn("SONG SONG", w.par_btn.text())
+            self.go((0.3, dict(lx=-0.6)), (0.4, {}), start=False)
+            self.assertAlmostEqual(k.tool_dir(w.pose()), 180, delta=0.1)
+
+    def test_one_click_is_still_a_height(self):
+        for b, slot in (("ls", 1), ("rs", 2)):
+            with mock.patch.object(self.w, "go_height") as h:
+                self.go((0.1, dict(held={b}, pressed={b})), (0.1, {}))
+                h.assert_called_once_with(slot)
 
 
 if __name__ == "__main__":

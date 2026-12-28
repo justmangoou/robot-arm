@@ -113,7 +113,7 @@
 
 **Hiệu chỉnh trong app:**
 - `upright` là góc servo khi tay dựng đứng (từ SETHOME).
-- `trim` + `wrist_cal` là bù cổ tay theo tư thế (chỉnh bằng D-pad ↑/↓).
+- `trim` + `wrist_cal` là bù cổ tay theo tư thế (chỉnh bằng ô "Hiệu chỉnh góc wrist" trong app).
 - `flip` đảo chiều.
 - `scale` = số độ servo cho 1° thật của khớp (thiếu = 1), do thẻ **"Hiệu chỉnh góc đầy đủ"** tính. Servo không báo góc: mọi góc trong app, kể cả J4, là góc **ra lệnh**.
 - Thẻ **"Hiệu chỉnh góc đầy đủ"** (`calib_meas.py`, phép tính ở `calib_fit.py`): 9 tư thế tay + 6 dòng riêng J4 + tự thêm; đo ① tay trên ② cẳng tay ③ đầu hút (điện thoại) ④ độ cao (thước, chỉ để kiểm tra). Sửa cả vai, khuỷu, J4; đổi theo cả `heights`, `z_min/z_max`, điểm gắp đã dạy, `SETHOME`; có Hoàn tác (`calib_prev`). Số đo ở `calib_rows`, **bỏ hết khi tháo/lắp lại servo**.
@@ -130,12 +130,14 @@
 | LT (giữ) | Chế độ chậm; ra/vào sẽ tự nhấc `hop_mm` |
 | A / B | Hút / nhả |
 | Y / X (giữ) | Đi thẳng lên / xuống, mượt |
-| D-pad ↑ / ↓ | Hiệu chỉnh đầu hút thẳng đứng |
-| D-pad ← | Home; sau đó vẩy cần trái xuống là về vị trí an toàn |
-| D-pad → | Về vị trí an toàn |
+| D-pad ↑ / ↓ (giữ) | Xoay **riêng J4** ra xa / thụt vào (30 °/s, LT: 10 °/s); sau đó tay giữ nguyên góc nghiêng đó |
+| Bấm **cả hai cần** | Về chế độ **song song** (đầu hút tự xoay về 180°, mũi hút đứng yên) |
+| D-pad ← / → (giữ) | Xoay J5 |
+| LB + RB + D-pad ← | Home; sau đó vẩy cần trái xuống là về vị trí an toàn |
+| LB + RB + D-pad → | Về vị trí an toàn |
 | Menu | Tư thế Mặc định |
 | View | DỪNG tất cả |
-| Bấm cần trái / phải | Độ cao preset 1 / 2 |
+| Bấm một cần trái / phải | Độ cao preset 1 / 2 (chạy khi **thả** cần) |
 
 ## 4. Những gì đã làm (theo thứ tự)
 
@@ -367,6 +369,7 @@ Số đo 21/12 (sau khi Vinh cắm lại dây và biết đã cắm nhầm chân
 4. Không đổi gì của chế độ tay cầm (thử nhanh: Home, cần trái, A/B, LB/RB).
 
 ## 8. Nhật ký (mới nhất ở trên; mỗi dòng: ngày — ai — việc — commit)
+- 2026-12-28 — coder — Vinh: **D-pad ↑ / ↓ xoay riêng J4 ra xa / thụt vào**; bấm cả hai cần = về song song. Sau khi xoay J4, cần trái / X / Y / RT / độ cao giữ nguyên góc nghiêng (`pad_free`, `_hold_phi`) cho tới khi bấm cả hai cần (`_pad_parallel`), hoặc về Mặc định / An toàn / Home. J4 dừng nếu xoay tiếp làm mũi hút thấp hơn vùng làm việc. Nút độ cao giờ chạy khi thả cần. **Bỏ** chỉnh hiệu chuẩn bằng D-pad ↑/↓ (vẫn chỉnh được trong app). Nút đầu trang báo chế độ, bấm là về song song. 55/55 test giả lập; **chưa thử trên tay thật**.
 - 2026-12-27 — coder — Vinh thử trên tay thật: **mọi thứ chạy mượt, tạm chốt**. Ghi trạng thái cuối ở đầu file; thêm mạch LM2596 cho bơm + van vào tài liệu nối chân và README. Không đổi code.
 - 2026-12-27 — coder — Vinh: **bỏ hết phần chạy chậm khi bơm bật, chỉ J5 chậm hơn**; mọi phần khác chỉ chậm khi giữ LT. Firmware: bỏ `kCarryBaseSpeed`/`kCarryServoSpeed` và `BaseAxis::setCarry()`, thêm `kCarryJ5Speed = 0.5` (chỉ tốc độ, gia tốc giữ nguyên). App: `CARRY_J5 = 0.5` thay `CARRY_ARM`/`CARRY_BASE` (tay cầm, gắp-đặt, tay master); LT + J5 vẫn 10°/s. 51/51 test với board giả lập; **chưa thử trên tay thật**. Vinh đang tách nguồn bơm/van sang LM2596 riêng (con hiện có thiếu biến trở, phải đo OUT trước khi nối).
 - 2026-12-27 — coder — Vinh: **bỏ J5 xoay từng nhịp khi hút** (thử trên tay thật: bấm gần như không xoay nữa) → app về đúng bản trước (4684bdc): J5 60°/s cả khi hút, chạy tự động dùng lại `S3`. Có thể nhịp 3° quá nhỏ để thắng ma sát / ống hơi (chưa chứng minh). J5 yếu khi bơm bật: vẫn nghi sụt áp hoặc ống hơi, **chưa đo**

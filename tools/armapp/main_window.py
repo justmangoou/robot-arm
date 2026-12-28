@@ -37,22 +37,21 @@ PAD_BASE_LEAD = 0.15    # s: base target sent this far ahead (> its braking time
 PAD_SMOOTH = 0.10       # s: speeds ease in (pushing a stick)
 PAD_BRAKE = 0.035       # s: and ease out faster (coast after letting go = speed x this): a nudge stays small
 PAD_EXPO = 0.65         # arm stick curve: 0 = linear, 1 = cubic. High = fine, slow moves near the centre
-PAD_STILL = {"x": 1.0, "z": 1.0, "b": 0.5, "j5": 0.5, "phi": 0.5, "w": 0.5}  # below this a released axis stops
+PAD_STILL = {"x": 1.0, "z": 1.0, "b": 0.5, "j5": 0.5}  # below this a released axis stops
 LIFT_STEP_MM, LIFT_STEP_MS = 2.0, 100
 PAD_LEVELS = [("chậm", 0.35), ("vừa", 0.65), ("nhanh", 1.0)]
 PAD_TURN = 15.0         # deg/s: how fast the pad turns a leaned tool back to the chosen direction
                         # (gently, while the tip already moves: no wrist flick at the start)
 PAD_JOINT_SPEED = 60.0  # deg/s: most any joint may be asked to move from the pad (servos: 30-60)
 PAD_LINE_TOL = 0.5      # mm: a pad step must land this close to the straight line or it is not taken
-PAD_TOOL_SPEED = 45.0   # deg/s: right stick up/down turns the tool in free mode (RT)
 MIN_BEND = 10.0         # deg: J3 always keeps at least this bend under the pad (no dead point)
 LIFT_TOP_SPEED = 40.0   # mm/s: mean speed of the Y button's lift to the top
 CAL_NEAR = 8.0          # deg of forearm direction: calibrating this close to a saved pose updates it
 PAD_LIFT_UP, PAD_LIFT_DOWN = 30.0, 20.0  # mm/s: Y held goes up, X held comes down (slow and smooth)
 PAD_LIFT_IN, PAD_LIFT_OUT = 0.15, 0.06    # s: Y/X speed eases in and out through two such stages (S-curve)
-# LT held: fixed slow speeds (tip mm/s, base/J5/tool deg/s, Y/X mm/s)
-PAD_WRIST_SPEED = 60.0  # deg/s: RT wrist mode, left stick left/right
-PAD_SLOW = {"wrist": 10.0, "tip": 15.0, "base": 8.0, "j5": 10.0, "phi": 10.0, "lift_up": 10.0, "lift_down": 8.0}
+# LT held: fixed slow speeds (tip mm/s, base/J4/J5 deg/s, Y/X mm/s)
+PAD_WRIST_SPEED = 30.0  # deg/s: D-pad up/down turns only J4
+PAD_SLOW = {"wrist": 10.0, "tip": 15.0, "base": 8.0, "j5": 10.0, "lift_up": 10.0, "lift_down": 8.0}
 PAD_HOP_SPEED = 80.0      # mm/s: the slow-mode in/out lift (hop_mm) is done this fast
 DROP_MARGIN = 0.4         # RT drop: share of each servo's top speed/acceleration it may use
 DROP_WRIST_LAG = 0        # RT drop: the wrist follows this many 20 ms ticks behind shoulder/elbow
@@ -60,9 +59,6 @@ PAD_DROP = 18.0           # mm: RT drops the tip straight down this much, at the
 HEIGHT_OVER = 4.0         # mm: a height preset reached from below goes this much higher first
 HEIGHT_SPEED = 30.0       # mm/s: mean speed of a height-preset move
 SAFE_SPEED = 25.0       # deg/s: joint speed of the safe fold (LB + RB + D-pad right)
-PAD_TRIM_SPEED = 2.0    # deg/s: D-pad up/down held turns the tool to calibrate it
-PAD_TRIM_TAP = 0.1      # deg: one tap of D-pad up/down
-PAD_TRIM_REPEAT = 0.3   # s: held this long, the tool keeps turning at PAD_TRIM_SPEED
 # The board's servo limits (include/config.h, kServoCfg): max speed deg/s, acceleration deg/s^2
 SERVO_LIMITS = {"shoulder": (60.0, 120.0), "elbow": (80.0, 160.0), "wrist": (90.0, 150.0), "gripper": (90.0, 400.0)}  # = config.h
 SYNC_VEL, SYNC_ACC = 0.8, 0.8  # the pad asks at most this share of them, leaving room to correct
@@ -346,19 +342,19 @@ class MainWindow(QMainWindow):
         self.pad_base = None      # base target while the stick turns the base
         self.pad_j5 = None
         self.pad_j5_v = 0.0
-        self.pad_trim_block = False  # see _pad_tick
+        self.pad_ud_block = False  # see _pad_tick
         self.carrying = False  # suction on (from the board's "suction on/off" reply)
         self.pad_last_send = 0.0
-        self.pad_v = {"x": 0.0, "z": 0.0, "b": 0.0, "j5": 0.0, "phi": 0.0, "w": 0.0}  # eased stick speeds
-        self.pad_trim = None    # right stick up/down in parallel mode: live wrist calibration
-        self.trim_save = QTimer(self, singleShot=True, interval=800, timeout=self._trim_saved)
-        self.pad_free = False   # RT toggles: False = tool kept parallel to the floor
+        self.pad_v = {"x": 0.0, "z": 0.0, "b": 0.0, "j5": 0.0}  # eased stick speeds
+        self.pad_free = False   # J4 turned by hand (D-pad up/down): keep that angle; False = tool parallel to the floor
+        self.pad_realign = False  # turning the tool back to parallel (both stick clicks)
+        self.pad_click, self.pad_both = set(), False  # see _pad_clicks
         self.pad_rt_was = False
         self.at_home = False      # LB + RB + D-pad left sent the arm Home: stick down then goes to the safe pose
         self.pad_lifting = False  # Y/X lift running (or easing out)
         self.pad_lv = 0.0         # first easing stage of the Y/X lift speed
-        self.pad_wrist = False  # RT toggles: left stick left/right turns only the wrist
-        self.pad_wservo = None  # wrist servo angle while the pad turns it
+        self.pad_wservo = None  # wrist servo angle while the D-pad turns it
+        self.pad_wservo_v = self.pad_wservo_sent = 0.0
         self.arm_vel = None
         self.pad_t = time.monotonic()
         self.needs_port: list[QWidget] = []
@@ -412,6 +408,12 @@ class MainWindow(QMainWindow):
         self.calib_btn.clicked.connect(lambda: self.show_section("calib"))
         head.layout().addSpacing(8)
         head.layout().addWidget(self.calib_btn)
+        self.par_btn = self._np(button("Đầu hút: SONG SONG", tip="Tay cầm: D-pad ↑ / ↓ xoay riêng J4 ra / vào. "
+                                       "Bấm nút này (hoặc bấm cả hai cần cùng lúc) để về chế độ song song."))
+        self.par_btn.setMinimumWidth(270)
+        self.par_btn.clicked.connect(self._pad_parallel)
+        head.layout().addSpacing(8)
+        head.layout().addWidget(self.par_btn)
         head.layout().addStretch(1)
         head.layout().addWidget(self.pad_label)
         head.layout().addSpacing(16)
@@ -451,7 +453,8 @@ class MainWindow(QMainWindow):
         self.auto = AutoPick(self)
         right.addWidget(self.auto.card())
         right.addWidget(self._pump_card())
-        right.addWidget(self._pad_card())
+        self.pad_card = self._pad_card()
+        right.addWidget(self.pad_card)
         self.calib_meas = CalibMeasure(self)
         self.calib_card = self.calib_meas.card()
         root.insertWidget(1, self.calib_card)  # full width, under the base
@@ -475,8 +478,9 @@ class MainWindow(QMainWindow):
 
     def show_section(self, name):
         """Open a part of the page and scroll it to the top (header button, --open <name>)."""
-        card, box = {"calib": (self.calib_card, self.calib_meas.box)}[name]
-        box.btn.setChecked(True)
+        card, box = {"calib": (self.calib_card, self.calib_meas.box), "pad": (self.pad_card, None)}[name]
+        if box is not None:
+            box.btn.setChecked(True)
         # after the layout has settled: the card has just grown
         QTimer.singleShot(150, lambda: self.scroll.verticalScrollBar().setValue(max(0, card.y() - 8)))
 
@@ -525,8 +529,7 @@ class MainWindow(QMainWindow):
         # wrist calibration
         self.trim_box = Collapsible("Hiệu chỉnh góc wrist")
         self.trim_box.inner.addWidget(label(
-            "Tay cầm: D-pad ↑/↓ chỉnh đầu hút cho thẳng đứng thật, thả nút là tự lưu cho tư thế đó. "
-            "Chuột: chỉnh wrist bằng các nút dưới đây rồi bấm \"Đặt\". Nên hiệu chỉnh ở 2 tư thế: hạ thấp "
+            "Chỉnh wrist bằng các nút dưới đây cho đầu hút thẳng đứng thật, rồi bấm \"Đặt\". Nên hiệu chỉnh ở 2 tư thế: hạ thấp "
             "(lúc gắp) và nhấc cao. App nhớ từng tư thế và tự nội suy ở giữa.", "note", wrap=True))
         self.trim_wrist = label("–")
         self.trim_wrist.setStyleSheet("font-weight:600")
@@ -861,11 +864,12 @@ class MainWindow(QMainWindow):
             ("A / B", "hút / nhả"),
             ("Y (giữ)", "đi thẳng lên (đầu hút song song), thả là dừng"),
             ("X (giữ)", "từ từ đi thẳng xuống, thả là dừng"),
-            ("D-pad ↑ / ↓", "chỉnh đầu hút thẳng đứng thật: ↑ chĩa ra, ↓ chĩa vào (bấm 0,1° · giữ 2°/s, tự lưu)"),
+            ("D-pad ↑ / ↓", "giữ: xoay riêng J4 ra xa / thụt vào · sau đó tay giữ nguyên góc nghiêng đó"),
             ("Menu (≡)", "về vị trí ổn định (Mặc định)"),
             ("LB + RB + D-pad →", "VỀ VỊ TRÍ AN TOÀN (cả khi tay bị kẹt duỗi thẳng)"),
             ("LB + RB + D-pad ←", "về Home (dựng đứng) · sau đó vẩy cần trái xuống = về vị trí an toàn"),
-            ("Bấm cần trái / phải", "độ cao 1 / độ cao 2: đi thẳng lên/xuống tới đó rồi giữ độ cao khi ra/vào"),
+            ("Bấm CẢ HAI cần", "về chế độ SONG SONG (đầu hút tự xoay về thẳng xuống)"),
+            ("Bấm một cần trái / phải", "độ cao 1 / độ cao 2 (chạy khi thả cần): đi thẳng lên/xuống tới đó rồi giữ độ cao khi ra/vào"),
             ("View (⧉)", "DỪNG tất cả"),
         ]
         for r, (a, b) in enumerate(rows):
@@ -923,6 +927,8 @@ class MainWindow(QMainWindow):
                 self.auto.abort()
             self.stop_lift()
             self._pad_finish()
+            self.pad_free = False
+            self._mode_ui()
             self._open_sim()
             self.master.enter()
         self._master_ui()
@@ -1549,7 +1555,7 @@ class MainWindow(QMainWindow):
         self._pad_finish(send_final=False)
         q0 = self.pose()
         x, z0 = k.chain(*q0)[3]
-        phi = self.wanted_phi() if self.wanted_phi() is not None else k.tool_dir(q0)
+        phi = self._hold_phi(q0)
         lo, hi = self.z_band()
         rng = self.ranges()
         bend = 1 if q0[1] >= 0 else -1
@@ -1615,7 +1621,7 @@ class MainWindow(QMainWindow):
         if z0 - z1 < 0.5:
             self.ik(f"RT: đã ở thấp nhất của vùng làm việc ({z0:.0f} mm)", True)
             return
-        phi = self.wanted_phi() if self.wanted_phi() is not None else k.tool_dir(q0)
+        phi = self._hold_phi(q0)
         bend = 1 if q0[1] >= 0 else -1
         rng = self.ranges()
         r2 = list(rng)
@@ -1688,7 +1694,7 @@ class MainWindow(QMainWindow):
         self._pad_finish(send_final=False)
         q0 = self.pose()
         x, z0 = k.chain(*q0)[3]
-        phi = self.wanted_phi() if self.wanted_phi() is not None else k.tool_dir(q0)
+        phi = self._hold_phi(q0)
         bend = 1 if q0[1] >= 0 else -1
         rng = self.ranges()
         r2 = list(rng)
@@ -1740,6 +1746,7 @@ class MainWindow(QMainWindow):
         if not self.ready():
             return
         self.stop_lift()
+        self.pad_free = False
         self._pad_finish(send_final=False)
         lo, hi = self.z_band()
         r = k.default_pose(self.ranges(), 180.0, self.default_reach.value(), lo, hi)
@@ -1760,6 +1767,7 @@ class MainWindow(QMainWindow):
         if not self.ready():
             return
         self.stop_lift()
+        self.pad_free = False
         self._pad_finish(send_final=False)
         lo, hi = self.z_band()
         rng = self.ranges()
@@ -1874,51 +1882,6 @@ class MainWindow(QMainWindow):
         self.draw_workspace()
         self.ik(f"Wrist: đã đặt {self.angle_of('wrist'):.1f}° = {lab}")
 
-    def _pad_trim_step(self, d, tapped, dt):
-        """D-pad up/down: turn the suction tool on the real arm until it
-        really points straight down; the app takes that as "parallel" from then on (wrist trim,
-        saved). Up = tool bottom out, away from the base; down = in, towards the base.
-        A tap turns PAD_TRIM_TAP; held, it keeps turning at PAD_TRIM_SPEED after PAD_TRIM_REPEAT.
-        Only the wrist moves; the arm keeps its pose."""
-        if d == 0 or not self.arm_ready() or not self.connected:
-            if self.pad_trim is not None:
-                self.pad_trim = None
-                self.joints["wrist"].dragging = False
-                if self.pad_arm is None:  # stop the wrist right there
-                    w = round(self.cal.servos(self.pose_trim)[2], 2)
-                    self.send(f"JS * * {w:.2f}:0")
-                self.trim_save.start()
-            return
-        if self.pad_trim is None:
-            self.pose_trim = self.pose()  # tilts to hold while the trim changes
-            # the calibration point for this pose (new one if none is near)
-            self.trim_pt = self._cal_point(self.pose_trim[0] + self.pose_trim[1])
-            self.pad_trim = self.trim_pt[1]
-            self.trim_t0 = time.monotonic()
-        held = time.monotonic() - self.trim_t0 >= PAD_TRIM_REPEAT
-        step = PAD_TRIM_TAP if tapped else PAD_TRIM_SPEED * dt if held else 0.0
-        if step == 0:
-            return
-        rate = d * (PAD_TRIM_SPEED if held else 0.0)  # deg/s of tool turn, + = out (the board's speed hint)
-        s = self.cal.sign("wrist")
-        nxt = max(-15.0, min(15.0, self.pad_trim - d * step * s))
-        if nxt == self.pad_trim:
-            return
-        self.pad_trim = nxt
-        self.trim_pt[1] = round(nxt, 3)
-        if self.pad_arm is not None:
-            return  # the left stick's stream already sends the wrist with the new trim
-        j = self.joints["wrist"]
-        j.dragging = True
-        w = round(self.cal.servos(self.pose_trim)[2], 2)
-        self.show_preview(j, w, redraw=False)
-        if time.monotonic() - self.pad_last_send >= PAD_SEND:
-            self.send(f"JS * * {w:.2f}:{-rate * s:.1f}")
-            j.deg = w
-            self.pad_last_send = time.monotonic()
-        self.ik(f"Tay cầm: chỉnh góc đầu hút · bù wrist {nxt:+.1f}° (thả nút là tự lưu)")
-        self.draw()
-
     def _cal_point(self, a12):
         """The wrist calibration point for a pose with forearm direction a12 (= a1 + a2): an
         existing one within CAL_NEAR deg, else a new one starting at the correction the pose has
@@ -1941,15 +1904,6 @@ class MainWindow(QMainWindow):
             self.cal.wrist_pts[:] = others
             if abs(self.cal.trim_at(pt[0]) - pt[1]) > 1e-6:  # it did matter: keep it
                 self.cal.wrist_pts[:] = saved
-
-    def _trim_saved(self):
-        cfg.save_app(self.s)
-        self.draw()
-        self.draw_workspace()
-        n = len(self.cal.wrist_pts)
-        pt = getattr(self, "trim_pt", None)
-        self.ik(f"Đã lưu hiệu chỉnh đầu hút cho tư thế này (bù wrist {pt[1]:+.1f}°) · "
-                f"{n} tư thế đã hiệu chỉnh, giữa các tư thế app tự nội suy" if pt else "Đã lưu")
 
     def _trim_clear(self):
         if not self.cal.trim.get("wrist") and not self.cal.wrist_pts:
@@ -2121,6 +2075,7 @@ class MainWindow(QMainWindow):
         """End whatever the pad was moving. send_final: settle on a normal J command."""
         self.pad_v = dict.fromkeys(self.pad_v, 0.0)
         self.pad_lv, self.pad_lifting = 0.0, False
+        self.pad_realign = False
         if self.pad_arm is not None:
             for n in k.ARM:
                 self.joints[n].dragging = False
@@ -2158,13 +2113,15 @@ class MainWindow(QMainWindow):
             set_obj(self.pad_state_l, "good" if st.connected else "note")
             self.pad_label.setText(f"Tay cầm {st.name}: đã kết nối" if st.connected else "Tay cầm: chưa thấy")
             set_obj(self.pad_label, "statusOn" if st.connected else "status")
-            if was and not st.connected and (self.pad_arm or self.pad_base or self.pad_j5 is not None):
+            if was and not st.connected and (self.pad_arm or self.pad_base or self.pad_j5 is not None or self.pad_wservo is not None):
                 self._pad_finish(send_final=False)
                 self.send("X")  # pad lost mid-move: stop where we are
                 self.ik("Mất tay cầm: đã dừng tay máy", True)
             if was and not st.connected and self.carrying and not self.master.on and self.pad_on.isChecked():
                 self.send("U0")  # pad lost while holding a part: suction off (master mode: the master's switch owns it)
                 self.ik("Mất tay cầm: đã tắt hút", True)
+        if self.master.on or not st.connected:
+            self.pad_click, self.pad_both = set(), False
         if self.master.on:  # master mode: the pad works on what the master arm does not drive
             if st.connected and self.pad_on.isChecked() and self.connected:
                 self._pad_with_master(st, dt)
@@ -2172,7 +2129,7 @@ class MainWindow(QMainWindow):
                 self._pad_finish()
             return
         if not st.connected or not self.pad_on.isChecked() or not self.connected:
-            if self.pad_arm or self.pad_base or self.pad_j5 is not None:
+            if self.pad_arm or self.pad_base or self.pad_j5 is not None or self.pad_wservo is not None:
                 self._pad_finish()
             return
 
@@ -2195,26 +2152,24 @@ class MainWindow(QMainWindow):
         if both and "left" in p:  # Home (arm straight up)
             self._pad_finish(send_final=False)
             self.send("H")
+            self.pad_free = False
             self.at_home = True
-        if "ls" in p:  # stick clicks: height presets 1 and 2
-            self.go_height(1)
-        if "rs" in p:
-            self.go_height(2)
+        self._pad_clicks(st)
         rt_down = st.rt > 0.6
         if rt_down and not self.pad_rt_was:  # RT pressed: straight down PAD_DROP mm, fast
             self.drop(PAD_DROP)
         self.pad_rt_was = rt_down
 
         busy = self.drag_mode is not None or self.lift_timer is not None
-        # Turning J5 with the D-pad, a thumb easily touches up/down too: that must not turn (and
-        # save) the tool calibration, so up/down is dead until the whole D-pad has been let go.
+        # Turning J5 with the D-pad, a thumb easily touches up/down too: that must not turn J4, so
+        # up/down is dead until the whole D-pad has been let go.
         if st.held & {"left", "right"}:
-            self.pad_trim_block = True
+            self.pad_ud_block = True
         elif not st.held & {"up", "down"}:
-            self.pad_trim_block = False
-        block = busy or self.pad_trim_block
-        trim_dir = 0 if block else ("up" in st.held) - ("down" in st.held)
-        self._pad_trim_step(trim_dir, not block and bool(st.pressed & {"up", "down"}), dt)
+            self.pad_ud_block = False
+        j4 = 0 if busy or self.pad_ud_block else ("up" in st.held) - ("down" in st.held)
+        if busy:
+            self.pad_realign = False
         # Fast by default; LT held = each part at its own fixed slow speed (PAD_SLOW) for fine work.
         slow = st.lt > 0.3
         lvl = "CHẬM (LT)" if slow else "nhanh"
@@ -2226,8 +2181,6 @@ class MainWindow(QMainWindow):
             "z": gp.expo(st.ly, PAD_EXPO) * tip,
             "b": gp.expo(st.rx) * (PAD_SLOW["base"] if slow else self.pad_basev.value()),
             "j5": self._pad_j5_dir(st) * (PAD_SLOW["j5"] if slow else self._j5_speed()),
-            # free mode: right stick up turns the tool towards forward (smaller direction angle)
-            "phi": -gp.expo(st.ry) * (PAD_SLOW["phi"] if slow else PAD_TOOL_SPEED) if self.pad_free else 0.0,
         }
         # Y held: straight up; X held: slowly straight down (tool parallel). Let go: stops.
         lift = ("y" in st.held) - ("x" in st.held)
@@ -2245,15 +2198,12 @@ class MainWindow(QMainWindow):
                 return
             if raw["x"] or raw["z"] or lift:
                 self.at_home = False
-        # RT wrist mode: the left stick's left/right turns only the wrist (right = tool outwards)
-        raw["w"] = 0.0
-        if self.pad_wrist:
-            raw["w"] = gp.expo(st.lx) * (PAD_SLOW["wrist"] if slow else PAD_WRIST_SPEED)
+        if j4 or self.pad_wservo is not None:  # J4 alone: the rest of the arm stands still
             raw["x"] = raw["z"] = 0.0
             lift = 0
         self._pad_hop(raw, slow and not busy, lift)
         if busy:
-            raw["x"] = raw["z"] = raw["j5"] = raw["phi"] = raw["w"] = 0.0
+            raw["x"] = raw["z"] = raw["j5"] = 0.0
         # Speeds ease in (PAD_SMOOTH) and out (PAD_BRAKE, quicker): pushing a stick accelerates
         # gently, letting go stops almost at once, so a light nudge only moves a little.
         a_in = 1 - math.exp(-dt / PAD_SMOOTH)
@@ -2283,10 +2233,12 @@ class MainWindow(QMainWindow):
                 v[key] = 0.0
         if raw["b"] == 0:
             v["b"] = 0.0  # base: brake at once on release (BX); its own deceleration is the ease-out
-        self._pad_arm_step(v["x"], v["z"], dt, busy, v["phi"])
+        if self.pad_wservo is None:
+            self._pad_arm_step(v["x"], v["z"], dt, busy)
+        self._pad_j4_step(j4, slow, dt)
         self._pad_base_step(v["b"] * self.cal.sign("base"), dt)
         self._pad_j5_step(raw["j5"] * self.cal.sign("gripper"), dt)
-        self._pad_wrist_step(-v["w"] * self.cal.sign("wrist"), dt, busy)
+        self._mode_ui()
 
     def _pad_with_master(self, st, dt):
         """Master mode: the master arm drives shoulder/elbow/wrist (and the base / J5 if switched on in
@@ -2325,30 +2277,103 @@ class MainWindow(QMainWindow):
         self._pad_base_step(v["b"] * self.cal.sign("base"), dt)
         self._pad_j5_step(raw["j5"] * self.cal.sign("gripper"), dt)
 
-    def _pad_wrist_step(self, v, dt, busy):
-        """RT wrist mode: only the wrist servo turns, at v deg/s (servo degrees)."""
+    def _pad_parallel(self):
+        """Both stick clicks (or the header button): back to the parallel mode. The tool turns back to
+        parallel at PAD_TURN with the tip where it is, in _pad_arm_step."""
+        self.pad_free = False
+        if self.pad_state.connected and self.pad_on.isChecked() and not self.master.on:
+            self.pad_realign = self.arm_ready()
+            if self.pad_arm is not None:
+                self.pad_arm["want"] = 180.0 if self.wanted_phi() is None else self.wanted_phi()
+        else:
+            self._realign()
+        self._mode_ui()
+        self.ik("Tay cầm: về chế độ song song")
+
+    def _mode_ui(self):
+        t = "J4 chỉnh tay · bấm để về SONG SONG" if self.pad_free else "Đầu hút: SONG SONG"
+        if self.par_btn.text() != t:
+            self.par_btn.setText(t)
+
+    def _hold_phi(self, q):
+        """Tool direction the pad's straight moves keep: the chosen one (parallel), or in free mode
+        (J4 turned by hand) the one the tool has now."""
+        return k.tool_dir(q) if self.pad_free or self.wanted_phi() is None else self.wanted_phi()
+
+    def _pad_clicks(self, st):
+        """Stick clicks. One alone: height preset 1 / 2, when let go (so that pressing both, never at
+        exactly the same moment, does not start a preset first). Both: parallel mode."""
+        now = st.held & {"ls", "rs"}
+        if len(now) == 2 and not self.pad_both:
+            self.pad_both = True
+            self._pad_parallel()
+        elif not self.pad_both:
+            for b, slot in (("ls", 1), ("rs", 2)):
+                if b in self.pad_click and b not in now:
+                    self.go_height(slot)
+        if not now:
+            self.pad_both = False
+        self.pad_click = now
+
+    def _pad_j4_step(self, d, slow, dt):
+        """D-pad up (d = 1, tool out, away from the base) / down (d = -1, in): only J4 turns. From then on
+        the pad keeps the angle J4 was left at (pad_free) until both sticks are clicked."""
         j = self.joints.get("wrist")
-        if j is None or v == 0 or busy or self.pad_arm is not None:
-            if self.pad_wservo is not None and j is not None:
-                j.dragging = False
-                self.send(f"JS * * {self.pad_wservo:.2f}:0")  # stop right there
+        if j is None or not self.arm_ready() or (d == 0 and self.pad_wservo is None) or self.pad_arm is not None:
+            return  # (the arm first brakes to a stop)
+        way = -self.cal.sign("wrist")  # servo direction of "out"
+        if d:
+            # the tool may swing down onto the table: stop in time (where it would be after braking)
+            q = self.pose()
+            cur = self.angle_of("wrist") if self.pad_wservo is None else self.pad_wservo
+            acc = SERVO_LIMITS["wrist"][1] * SYNC_ACC
+            sv = [self.angle_of(n) for n in k.ARM[:2]]
+            stop = cur + d * way * (self.pad_wservo_v ** 2 / (2 * acc) + 1.0)
+            z = k.chain(*self.cal.tilts([*sv, stop]))[3][1]
+            if z < self.z_band()[0] and z < k.chain(*q)[3][1]:
+                self.ik("Tay cầm: J4 dừng, xoay nữa thì đầu hút thấp quá vùng làm việc", True)
+                d = 0
+                if self.pad_wservo is None:
+                    return
+        if self.pad_wservo is None:
+            self.stop_lift()
+            self.pad_free, self.pad_realign = True, False
+            self.z_lock = self.hop_ref = None
+            self.pad_wservo, self.pad_wservo_v, self.pad_wservo_sent = j.clamp(self.angle_of("wrist")), 0.0, 0.0
+        want = d * way * (PAD_SLOW["wrist"] if slow else PAD_WRIST_SPEED)
+        before, self.pad_wservo, self.pad_wservo_v = self._pad_turn(j, self.pad_wservo, self.pad_wservo_v, want, dt)
+        a = round(self.pad_wservo, 2)
+        self.show_preview(j, a)
+        self.ik(f"Tay cầm: xoay riêng J4 {a:.1f}° · bấm cả hai cần để về song song")
+        if self.pad_wservo_v == 0:  # let go, or at a limit
+            if j.dragging or want == 0:
+                self.send(f"JS * * {a:.2f}:0")
+                j.deg = a
+            j.dragging = False
+            if want == 0:
                 self.pad_wservo = None
             return
-        if self.pad_wservo is None:
-            self.pad_wservo = self.angle_of("wrist")
-        nxt = j.clamp(self.pad_wservo + v * dt)
-        if nxt == self.pad_wservo:  # at a limit
-            return
-        self.pad_wservo = nxt
         j.dragging = True
-        d = round(nxt, 2)
-        self.show_preview(j, d)
-        if time.monotonic() - self.pad_last_send >= PAD_SEND:
-            at_end = nxt in (j.lo, j.hi)
-            self.send(f"JS * * {d:.2f}:{0 if at_end else v:.1f}")
-            j.deg = d
-            self.pad_last_send = time.monotonic()
-        self.ik(f"Tay cầm: cổ tay {d:.1f}° (RT để thoát)")
+        now = time.monotonic()
+        if now - self.pad_wservo_sent >= PAD_SEND:
+            self.send(f"JS * * {before:.2f}:{self.pad_wservo_v:.1f}")
+            j.deg = a
+            self.pad_wservo_sent = now
+
+    def _pad_turn(self, j, pos, v, want, dt):
+        """One tick of a single joint turned by a button, at `want` deg/s (servo degrees). Its speed goes
+        up and down in a straight line, always slower than the board can follow: so the board never
+        runs past the last angle and turns back. Returns (angle before, angle after, speed); send
+        "before" with the speed: the board makes the same step."""
+        acc = SERVO_LIMITS[j.name][1] * SYNC_ACC
+        v += max(-acc * dt, min(acc * dt, want - v))
+        room = (j.hi if v > 0 else j.lo) - pos  # brake in time for the limit
+        top = math.sqrt(2 * acc * abs(room)) if room * v > 0 else 0.0
+        v = max(-top, min(top, v))
+        nxt = j.clamp(pos + v * dt)
+        if abs(room) < 0.05 and v * want >= 0:
+            v = 0.0
+        return pos, nxt, v
 
     def _pad_hop(self, raw, slow, lift):
         """LT held, stick in/out (no up/down asked): first lift the tip hop_mm above where it
@@ -2370,17 +2395,17 @@ class MainWindow(QMainWindow):
             if left > 0.1:  # fast, easing off as it arrives so it does not overshoot
                 raw["z"] = min(PAD_HOP_SPEED, max(5.0, left / 0.06))
 
-    def _pad_arm_step(self, vx, vz, dt, busy, vphi=0.0):
+    def _pad_arm_step(self, vx, vz, dt, busy):
         coasting = self.pad_arm is not None and any(self.pad_arm.get("V", (0.0, 0.0)))
-        if busy or not self.arm_ready() or (vx == 0 and vz == 0 and vphi == 0 and not coasting):
+        if busy or not self.arm_ready() or (vx == 0 and vz == 0 and not coasting and not self.pad_realign):
             if self.pad_arm is not None:
                 self._pad_finish_arm()
             return
         if self.pad_arm is None:
             q = self.pose()
             tip = k.chain(*q)[3]
-            # free mode (RT): keep whatever angle the tool has; parallel mode: the chosen direction
-            # the pad always keeps the tool parallel (180 also when the box says "free")
+            # free mode (J4 turned by hand): keep whatever angle the tool has; parallel mode: the chosen
+            # direction (180 also when the box says "free")
             want = k.tool_dir(q) if self.pad_free else (180.0 if self.wanted_phi() is None else self.wanted_phi())
             # phi starts at the tool's current direction and turns towards the chosen one at
             # PAD_TURN deg/s, so a tool that is not yet pointing down swings round smoothly.
@@ -2388,11 +2413,9 @@ class MainWindow(QMainWindow):
                             "phi": None if want is None else k.tool_dir(q)}
             self.stop_lift()
         a = self.pad_arm
-        if self.pad_free and a["want"] is not None:  # right stick turns the tool
-            a["want"] = max(0.0, min(270.0, a["want"] + vphi * dt))
         phi = a["phi"]
         if a["want"] is not None:
-            turn = (PAD_TOOL_SPEED if self.pad_free else PAD_TURN) * dt  # free mode: the right stick's speed
+            turn = PAD_TURN * dt
             phi += max(-turn, min(turn, a["want"] - phi))
         lo, hi = self.z_band()
         x0, z0 = a["x"], a["z"]
@@ -2402,7 +2425,8 @@ class MainWindow(QMainWindow):
             if pushed and a.get("V") == (0.0, 0.0):  # braked to a stop at a limit, stick still pushed
                 self._pad_hold()
                 self.ik(f"Tay cầm: tới giới hạn tầm với ở ({x0:.0f}, {z0:.0f}) mm", True)
-            elif vphi == 0:
+            else:
+                self.pad_realign = False
                 self._pad_finish_arm()
             return
         # Straight-line moves: the target follows the stick exactly (x = in/out, z = up/down) and
@@ -2458,12 +2482,6 @@ class MainWindow(QMainWindow):
                 self.ik(f"Tay cầm: đầu hút ({gx:.0f}, {gz:.0f}) mm · đầu hút "
                         + ("song song mặt đất" if phi == 180 else f"{phi:.0f}°"))
                 return
-        if self.pad_free and phi != a["phi"]:
-            # free mode: the tool cannot turn further here, so stop turning (the tip stays put)
-            a["want"] = a["phi"]
-            self._pad_hold()
-            self.ik(f"Tay cầm: đầu hút không xoay thêm được ở đây ({a['phi']:.0f}°)", True)
-            return
         if phi is not None and phi != a["want"]:
             # The tool is not parallel yet and cannot get there where it is: move (speed-capped)
             # to the nearest point where it can, then carry on in straight lines from there.
@@ -2475,9 +2493,9 @@ class MainWindow(QMainWindow):
             a["sent"] = q  # not a straight-line move: no wrist delay, start it afresh
             a.pop("whist", None)
             self.set_arm(q, True, PAD_SEND, vel)
-            self.ik("Tay cầm: đang xoay đầu hút…" if self.pad_free else
-                    "Tay cầm: đang đưa đầu hút về song song mặt đất…")
+            self.ik("Tay cầm: đang đưa đầu hút về song song mặt đất…")
             return
+        self.pad_realign = False
         self._pad_hold()
         self.ik(f"Tay cầm: tới giới hạn tầm với ở ({x0:.0f}, {z0:.0f}) mm, không đi thẳng tiếp được", True)
 
@@ -2780,16 +2798,8 @@ class MainWindow(QMainWindow):
         if self.pad_j5 is None:
             self.pad_j5 = j.clamp(self.angle_of("gripper"))
             self.pad_j5_v = self.pad_j5_sent = 0.0
-        acc = SERVO_LIMITS["gripper"][1] * SYNC_ACC
-        step = acc * dt
-        v = self.pad_j5_v + max(-step, min(step, want - self.pad_j5_v))
-        room = (j.hi if v > 0 else j.lo) - self.pad_j5  # brake in time for the limit
-        top = math.sqrt(2 * acc * abs(room)) if room * v > 0 else 0.0
-        v = max(-top, min(top, v))
-        nxt = j.clamp(self.pad_j5 + v * dt)
-        if abs(room) < 0.05 and v * want >= 0:
-            v = 0.0
-        before, self.pad_j5, self.pad_j5_v = self.pad_j5, nxt, v
+        before, nxt, v = self._pad_turn(j, self.pad_j5, self.pad_j5_v, want, dt)
+        self.pad_j5, self.pad_j5_v = nxt, v
         d = round(nxt, 2)
         self.show_preview(j, d)
         if v == 0:  # stopped: let go, or at a limit
@@ -2816,7 +2826,7 @@ class MainWindow(QMainWindow):
         if self.link is not None:
             if self.master.on:
                 self.master.exit()
-            if self.pad_arm or self.pad_base or self.pad_j5 is not None:
+            if self.pad_arm or self.pad_base or self.pad_j5 is not None or self.pad_wservo is not None:
                 self.send("X")
             self.link.close()
         super().closeEvent(e)
@@ -2827,7 +2837,7 @@ def main(argv=None):
 
     ap = argparse.ArgumentParser(description="Robot arm control")
     ap.add_argument("--port", help="serial port, e.g. COM4 (default: find the ESP32-C3)")
-    ap.add_argument("--open", choices=["calib"], help="open this part of the page at start")
+    ap.add_argument("--open", choices=["calib", "pad"], help="open this part of the page at start")
     ap.add_argument("--screenshot", help="render the window to this PNG and exit (no board)")
     args = ap.parse_args(argv)
     app = QApplication(sys.argv[:1])
